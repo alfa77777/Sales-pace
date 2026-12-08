@@ -454,9 +454,15 @@ function teamPlanIn_(cfg, month, dates, teamId) {
   }, 0);
 }
 /* Ticked sellers who count for the team plan this month: started on or before the 1st. */
+/* Deactivated sellers leave the plan from the month of their last working day. */
 function planSellers_(names, month, dates) {
   const first = month + '-01';
-  return names.filter(function (n) { const st = dates.start[n] || ''; return !st || st <= first; });
+  return names.filter(function (n) {
+    const st = dates.start[n] || '';
+    if (st && st > first) return false;
+    const end = String(dates.end[n] || '');
+    return !end || end.slice(0, 7) > month;
+  });
 }
 /* { name: teamId } for every seller on the roster. */
 function readSellerTeams_(teams) {

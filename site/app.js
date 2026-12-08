@@ -322,10 +322,19 @@ function teamPlanFor(month, team){
    (null when no team uses the sum). */
 /* Ticked sellers who worked from the 1st of the month. Anyone who started later
    in the month is an extra seller: no plan, their sales show as extra. */
+// Deactivated sellers leave the team plan from the month of their last working day:
+// that month and later they have no plan, and any sales they made show as extra.
 function fullMonthSellers(names, month){
   const first = month + '-01';
-  return names.filter(n => { const st = sellerStartDate(n) || ''; return !st || st <= first; });
+  return names.filter(n => {
+    const st = sellerStartDate(n) || '';
+    if (st && st > first) return false;
+    const s = sellerByName(n);
+    const endM = s && isDeactivated(s) ? sellerEndMonth(s) : '';
+    return !endM || endM > month;
+  });
 }
+function leftInMonth(name, month){ const s = sellerByName(name); return !!s && isDeactivated(s) && sellerEndMonth(s) <= month; }
 function teamSellersFor(month, team){
   team = team || curTeam();
   const c = cfgFor(month);
@@ -3058,6 +3067,7 @@ function teamPlanFields(d){
       <span class="tp-name">${esc(n)}${gone}</span>
       <span class="tp-plan num">${pf.plan > 0 ? fmt(pf.plan) : `<span class="muted">${esc(t('No plan'))}</span>`}${note ? ` <span class="muted small">· ${esc(note)}</span>` : ''}</span>
       ${!on ? `<span class="pill extra-pill">${esc(t('Extra'))}</span>`
+        : leftInMonth(n, d.month) ? `<span class="pill extra-pill" title="${esc(t('Deactivated: not in the team plan from the month they left; their sales count as extra'))}">${esc(t('Deactivated · extra'))}</span>`
         : !fullMonthSellers([n], d.month).length ? `<span class="pill extra-pill" title="${esc(t('Started after the 1st: no plan this month, sales count as extra'))}">${esc(t('New · extra'))}</span>`
         : (sellerByName(n) || {}).leader ? `<span class="pill role-leader" title="${esc(t('A leader’s sales count for the team; their own plan is not added'))}">${esc(t('Leader · sales only'))}</span>`
         : `<span class="pill ok">${esc(t('In plan'))}</span>`}

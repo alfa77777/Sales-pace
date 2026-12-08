@@ -993,4 +993,6 @@ const UZ = {
   "Add at least two teams to start the race.": "Poygani boshlash uchun kamida ikkita jamoa qo'shing.",
   "{team} is leading. The week ends on {d}.": "{team} yetakchi. Hafta {d} kuni tugaydi.",
   "{team} wins the weekly bonus!": "{team} haftalik bonusni yutdi!",
+  "Deactivated · extra": "Faolsizlantirilgan · qo'shimcha",
+  "Deactivated: not in the team plan from the month they left; their sales count as extra": "Faolsizlantirilgan: ketgan oyidan boshlab jamoa rejasida yo'q; sotuvlari qo'shimcha hisoblanadi",
 };
