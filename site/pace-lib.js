@@ -365,7 +365,29 @@ function buildChartSvg(stats, compact, opts){
     <circle class="ch-dot ch-forecast-dot ${stats.paceStatus}" cx="${f(x(dim))}" cy="${f(y(stats.forecastPct))}" r="4"/>`}
     <path class="ch-actual ${tone}" d="${actualPath}"/>
     <circle class="ch-dot ch-actual-dot ${tone}" cx="${f(x(last[0]))}" cy="${f(y(last[1]))}" r="5"/>
+    ${paceHits(stats, { x, y, padT, H, padB, chartW, dim, sd, showReward, pts, plan, closed })}
   </svg>`;
+}
+
+/* Hover areas for the pace chart: one per day, each with the exact numbers. */
+function paceHits(stats, g){
+  const esc2 = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const band = g.chartW / Math.max(g.dim - 1, 1);
+  const today = stats.info.dayOfMonth;
+  const reward = d => d <= 10 ? 25 * (d - 1) / 9 : d <= 20 ? 25 + 30 * (d - 10) / 10 : 55 + 25 * (d - 20) / Math.max(g.dim - 20, 1);
+  const even = d => d < g.sd ? 0 : (d - g.sd) / Math.max(g.dim - g.sd, 1) * 100;
+  const out = [];
+  for (let d = 1; d <= g.dim; d++){
+    const p = g.pts.filter(q => q[0] === d).pop();
+    const rows = [];
+    if (d <= today && p) rows.push([paceT('Sold so far'), fmt(Math.round(p[1] / 100 * g.plan)) + ' · ' + p[1].toFixed(1) + '%']);
+    if (!g.closed && d >= today && g.dim > today) rows.push([paceT('Forecast'), (stats.pctComplete + (stats.forecastPct - stats.pctComplete) * (d - today) / (g.dim - today)).toFixed(1) + '%']);
+    if (g.showReward) rows.push([paceT('Reward pace'), reward(d).toFixed(1) + '%']);
+    rows.push([paceT('Even pace'), even(d).toFixed(1) + '%']);
+    const tip = '<b>' + esc2(paceT('Day {d}', { d })) + (d === today && !g.closed ? ' · ' + esc2(paceT('Today')) : '') + '</b>' + rows.map(r => '<div class="tr2"><span>' + esc2(r[0]) + '</span><span class="num">' + esc2(r[1]) + '</span></div>').join('');
+    out.push(`<rect class="ch-hit" x="${(g.x(d) - band / 2).toFixed(1)}" y="${g.padT}" width="${band.toFixed(1)}" height="${g.H - g.padT - g.padB}" data-tip="${esc2(tip)}"/>`);
+  }
+  return out.join('');
 }
 
 /* ---------- daily sales (bars) + call time (line) ----------
@@ -415,7 +437,7 @@ function salesCallsSvg(days, lastDay, compact, firstDay){
   const upto = days.filter(d => d.day <= lastDay && d.day >= firstDay);
   const line = upto.length ? `<path class="cc-line" d="${upto.map((d, i) => `${i ? 'L' : 'M'} ${f(xc(d.day))} ${f(yM(d.minutes))}`).join(' ')}"/>` : '';
   const dots = upto.map(d => `<circle class="cc-dot ${d.minutes ? '' : 'zero'}" cx="${f(xc(d.day))}" cy="${f(yM(d.minutes))}" r="${compact ? 3 : 4}"/>`).join('');
-  const hits = days.map(d => `<rect class="cc-hit" x="${f(xc(d.day) - band / 2)}" y="${padT}" width="${f(band)}" height="${chH}"><title>${paceT('Day {d}', { d: d.day })}: ${fmt(d.sales)} so'm · ${paceT('calls')} ${fmtHM(d.minutes)}</title></rect>`).join('');
+  const hits = days.map(d => `<rect class="cc-hit" x="${f(xc(d.day) - band / 2)}" y="${padT}" width="${f(band)}" height="${chH}" data-tip="${String('<b>' + paceT('Day {d}', { d: d.day }) + '</b><div class=&quot;tr2&quot;><span>' + paceT('Sold') + '</span><span class=&quot;num&quot;>' + fmt(d.sales) + '</span></div><div class=&quot;tr2&quot;><span>' + paceT('Call time') + '</span><span class=&quot;num&quot;>' + fmtHM(d.minutes) + '</span></div>' + (d.count != null ? '<div class=&quot;tr2&quot;><span>' + paceT('Sales') + '</span><span class=&quot;num&quot;>' + d.count + '</span></div>' : '')).replace(/</g, '&lt;').replace(/>/g, '&gt;')}"/>`).join('');
   return `
   <svg class="${compact ? 'chart-compact' : 'chart-wide'}" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${paceT('Daily sales and call time')}">
     ${grid}${ticks}${bars}${line}${dots}${hits}

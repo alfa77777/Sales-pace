@@ -718,6 +718,7 @@ const ROUTES = {
   compliance:  { access: 'manager', icon: 'check',    label: 'Compliance' },
   rnp:         { access: 'manager', icon: 'table',    label: 'RNP' },
   race:        { access: 'admin',   icon: 'crown',    label: 'Team race' },
+  weekly:      { access: 'admin',   icon: 'pie',      label: 'Weekly report' },
   settings:    { access: 'user',   icon: 'settings', label: 'Settings' },
   login:       { access: 'guest',  icon: 'login',    label: 'Log in' },
 };
@@ -745,6 +746,7 @@ function parseHash(){
   if (qi !== -1){
     try{ new URLSearchParams(raw.slice(qi + 1)).forEach((v, k) => { params[k] = v; }); }catch(e){}
   }
+  if (!path && session) return { name: homeFor(), params };
   return ROUTES[path] ? { name: path, params } : { name: 'dashboard', params: {} };
 }
 function canAccess(name){
@@ -800,16 +802,18 @@ function toggleSidebar(force){
 
 function navItemsFor(){
   if (!session) return [];
-  if (isLeader()) return ['dashboard', 'leaderboard', 'mysales', 'myentries', 'standards', 'team', 'entries', 'salaries', 'compliance', 'rnp', 'settings'];
-  if (session.role === 'seller') return ['dashboard', 'leaderboard', 'mysales', 'myentries', 'standards', 'settings'];
-  return ['dashboard', 'leaderboard', 'race', 'entries', 'team', 'salaries', 'compliance', 'rnp', 'settings'];
+  if (isLeader()) return ['mysales', 'dashboard', 'leaderboard', 'myentries', 'standards', 'team', 'entries', 'salaries', 'compliance', 'rnp', 'settings'];
+  if (session.role === 'seller') return ['mysales', 'dashboard', 'leaderboard', 'myentries', 'standards', 'settings'];
+  return ['dashboard', 'leaderboard', 'race', 'weekly', 'entries', 'team', 'salaries', 'compliance', 'rnp', 'settings'];
 }
+function navLabel(r){ return r === 'dashboard' && isSeller() ? 'Team dashboard' : ROUTES[r].label; }
 function shortLabel(r){
+  if (r === 'dashboard' && isSeller()) return t('Team');
   return t(({ dashboard: 'Home', leaderboard: 'Ranking', mysales: 'My sales', myentries: 'Entries', entries: 'Entries', login: 'Log in' })[r] || ROUTES[r].label);
 }
 function crumbLabel(){
   if (route.name === 'seller' && route.params.name) return route.params.name + ' · ' + t('workspace');
-  return t(ROUTES[route.name].label);
+  return t(navLabel(route.name));
 }
 
 /* ---------- month switcher (past results) ---------- */
@@ -1001,7 +1005,7 @@ function renderWelcome(){
 function renderSidebar(){
   const items = navItemsFor().map(r => {
     const active = route.name === r;
-    return `<a class="nav-item ${active ? 'active' : ''}" href="${hrefFor(r)}" ${active ? 'aria-current="page"' : ''}>${icon(ROUTES[r].icon)}<span>${esc(t(ROUTES[r].label))}</span></a>`;
+    return `<a class="nav-item ${active ? 'active' : ''}" href="${hrefFor(r)}" ${active ? 'aria-current="page"' : ''}>${icon(ROUTES[r].icon)}<span>${esc(t(navLabel(r)))}</span></a>`;
   }).join('');
   let workspaces = '';
   if (isManager() && loaded && activeSellers().length){
@@ -1082,7 +1086,7 @@ function renderBottomNav(){
   let items;
   if (!session) return '';
   else if (isLeader()) items = ['mysales', 'team', 'add', 'entries', 'more'];
-  else if (isSeller()) items = ['dashboard', 'mysales', 'add', 'myentries', 'more'];
+  else if (isSeller()) items = ['mysales', 'dashboard', 'add', 'myentries', 'more'];
   else items = ['dashboard', 'salaries', 'add', 'entries', 'more'];
   return `<nav class="bottom-nav" aria-label="${esc(t('Quick navigation'))}">${items.map(it => {
     if (it === 'more') return `<button type="button" class="bottom-item ${sidebarOpen ? 'active' : ''}" onclick="toggleSidebar()" aria-expanded="${sidebarOpen}">${icon('more')}<span>${esc(t('More'))}</span></button>`;
@@ -1118,6 +1122,7 @@ function renderView(){
     case 'compliance':  body = viewCompliance(); break;
     case 'rnp':         body = viewRnp(); break;
     case 'race':        body = viewRace(); break;
+    case 'weekly':      body = viewWeekly(); break;
     case 'settings':    body = viewSettings(); break;
     default:            body = viewDashboard();
   }
@@ -1175,28 +1180,41 @@ function renderHero(label, amount, stats, marks, note, extra){
     ? esc(t('Month closed'))
     : esc(t('Day {d} of {n}', { d: info.dayOfMonth, n: info.daysInMonth })) + ' · ' + esc(stats.restDow != null ? cnt(stats.daysLeft, '{n} working day left', '{n} working days left') : cnt(stats.daysLeft, '{n} day left', '{n} days left'))
       + (stats.restToday ? ' · ' + esc(t('Rest day today')) : '');
+  // Where the bar "should" be today: the team reward path (25 / 55 / 80%),
+  // or for a seller the share of their working days already behind them.
+  let expected = null;
+  if (!stats.closed && stats.plan > 0){
+    if (!marks) expected = expectedRewardPct(info.dayOfMonth, info.daysInMonth);
+    else {
+      const sd = stats.startDay || 1;
+      const all = workDaysBetween(m, sd, info.daysInMonth, stats.restDow);
+      expected = all > 0 ? Math.min(100, workDaysBetween(m, sd, info.dayOfMonth, stats.restDow) / all * 100) : 0;
+    }
+  }
+  const gap = expected == null ? 0 : stats.totalSold - stats.plan * expected / 100;
+  const pct = stats.pctComplete;
+  const tr = renderTrack(pct, label, marks), cut = tr.lastIndexOf('</div>');
+  const bar = tr.slice(0, cut) + (expected != null ? `<div class="pace-mark" style="left:${expected.toFixed(1)}%"><span>${esc(t('Expected today {p}%', { p: Math.round(expected) }))}</span></div>` : '') + tr.slice(cut);
   return `
-    <section class="card slash hero" aria-label="${esc(label)}">
+    <section class="card hero" aria-label="${esc(label)}">
       <div class="hero-top">
         <div>
-          <div class="hero-label">${esc(label)}${note ? ` <span class="pill plain">${esc(note)}</span>` : ''}</div>
-          <div class="hero-amount num">${fmt(amount)}<small>so'm</small></div>
+          <div class="hero-label">${esc(t('Sold so far'))} · ${esc(label)}${note ? ` <span class="pill plain">${esc(note)}</span>` : ''}${extra && extra.amount > 0 ? ` <span class="pill extra-pill" title="${esc(extra.names.join(', ') + ' · ' + t('Total with extra: {v}', { v: money(extra.total) }))}">${esc(extra.included ? t('incl. +{v} extra', { v: fmtShort(extra.amount) }) : t('+{v} extra', { v: fmtShort(extra.amount) }))}</span>` : ''}</div>
+          <div class="hero-amount num">${fmt(stats.totalSold)}<small>so'm</small></div>
         </div>
-        <div class="hero-days">
-          <div>
-            <div class="big">${esc(monthLabel(m))}</div>
-            <div class="small">${daysText}</div>
-          </div>
-          <span class="icon-box">${icon('calendar')}</span>
+        <div class="hero-of">
+          <b>${pct.toFixed(pct < 10 ? 1 : 0)}%</b>
+          <span>${esc(t('of the {plan} plan', { plan: fmt(amount) }))}</span>
         </div>
       </div>
       <div class="track-row">
-        ${renderTrack(stats.pctComplete, label, marks)}
-        <div class="track-pct num">${stats.pctComplete.toFixed(stats.pctComplete < 10 ? 1 : 0)}%</div>
+        ${bar}
+        <div class="track-pct num">${pct.toFixed(pct < 10 ? 1 : 0)}%</div>
       </div>
-      <div class="hero-foot">
-        <span>${esc(t('Sold'))} <strong class="num">${money(stats.totalSold)}</strong>${extra && extra.amount > 0 ? ` <span class="pill extra-pill" title="${esc(extra.names.join(', ') + ' · ' + t('Total with extra: {v}', { v: money(extra.total) }))}">${esc(extra.included ? t('incl. +{v} extra', { v: fmtShort(extra.amount) }) : t('+{v} extra', { v: fmtShort(extra.amount) }))}</span>` : ''}</span>
-        <span>${stats.remaining > 0 ? `${esc(t('Remaining'))} <strong class="num">${money(stats.remaining)}</strong>` : `<strong>${esc(t('Plan reached'))} 🎉</strong>`}</span>
+      <div class="hero-facts">
+        <div>${esc(monthLabel(m))}<b style="font-family:var(--font-body);font-weight:500">${daysText}</b></div>
+        ${expected != null ? `<div>${esc(gap < 0 ? t('Behind today’s pace by') : t('Ahead of today’s pace by'))}<b class="${gap < 0 ? 'bad' : 'good'}">${money(Math.abs(Math.round(gap)))}</b></div>` : `<div>${esc(t('Sold'))}<b>${money(stats.totalSold)}</b></div>`}
+        <div>${stats.remaining > 0 ? esc(t('Remaining to plan')) : esc(t('Plan reached'))}<b>${stats.remaining > 0 ? money(stats.remaining) : '🎉'}</b></div>
       </div>
     </section>`;
 }
@@ -1307,7 +1325,8 @@ function renderClassMix(list, title){
   const rows = keys.map(k => {
     const amt = by[k] || 0;
     const share = total > 0 ? amt / total * 100 : 0;
-    return `<div class="mix-row">
+    const n = list.filter(e => (e.cls || '—') === k).length;
+    return `<div class="mix-row" data-tip="${esc(tipRows(k === '—' ? t('No class') : k + ' · ' + t(CLASS_NAMES[k]), [[t('Amount'), fmt(amt) + " so'm"], [t('Sales'), String(n)], [t('Share of money'), share.toFixed(1) + '%']]))}">
       <span class="mix-name">${k === '—' ? `<span class="pill">—</span> ${esc(t('No class'))}` : `${classPill(k)} ${esc(t(CLASS_NAMES[k]))}`}</span>
       <span class="mini-track"><span class="mix-${k === '—' ? 'none' : k}" style="width:${share.toFixed(1)}%"></span></span>
       <span class="mix-amt num">${fmtShort(amt)} <span class="muted">${share.toFixed(0)}%</span></span>
@@ -1474,17 +1493,182 @@ function viewDashboard(){
   const calls = ts && !showAll ? teamCalls(team).filter(c => ts.indexOf(c.seller) !== -1) : teamCalls(team);
   const heroLabel = team === 'all' ? t('Plan of all teams') : (multiTeam() ? t('{team} plan', { team: teamName(team) }) : t('Team plan'));
   const heroNote = team === 'all' ? cnt(teamsList().length, 'Sum of {n} team', 'Sum of {n} teams') : (ts ? cnt(ts.length, 'Sum of {n} seller', 'Sum of {n} sellers') : '');
+  const live = !isPast(m);
+  const allTeams = team === 'all' && isAdmin();
+  const mgr = isManager() && live;
+  const rail = live ? renderWinnerCard() + renderRaceMini() : '';
+  const grid = `<div class="e3-g">`
+    + span(7, renderHero(heroLabel, plan, stats, null, heroNote, extra)) + span(5, renderStatTiles(stats, todaySold, true), 'kq')
+    + (allTeams
+      ? span(live ? 8 : 12, renderTeamsCompare(m)) + span(4, rail, 'stk')
+        + span(isAdmin() && live ? 7 : 12, renderChartCard(stats, t('Team pace'), { reward: true })) + (isAdmin() && live ? span(5, renderActionCenter(), 'ac') : '')
+      : span(rail ? 7 : 12, renderChartCard(stats, t('Team pace'), { reward: true })) + span(5, rail, 'stk')
+        + (isAdmin() && live ? span(12, renderActionCenter(), 'ac') : ''))
+    + span(5, renderLeaderboardCard(m)) + span(7, session ? renderSalesCallsCard(t(ts && !showAll ? 'Plan sellers: sales & call time' : 'Team sales & call time'), stats.entries, calls, m) : '')
+    + span(7, renderDecadesCard(planStats, !!ts)) + span(5, renderClassMix(all.entries, t('Sales by client class')))
+    + span(mgr ? 7 : 12, renderLatestSalesCard(all.entries, m)) + (mgr ? span(5, renderIdleCard(team)) : '')
+    + `</div>`;
   return head + pastBanner(m)
+    + (isSeller() ? `<div class="toolbar">${sellerSwitch('dashboard')}</div>` : '')
     + (ts && isAdmin() ? dashViewSwitch(showAll) : '')
-    + renderHero(heroLabel, plan, stats, null, heroNote, extra)
-    + (team === 'all' && isAdmin() ? renderTeamsCompare(m) : '')
-    + renderDecadesCard(planStats, !!ts)
-    + (isAdmin() && !isPast(m) ? renderActionCenter() : '')
-    + renderStatTiles(stats, todaySold, true)
-    + renderChartCard(stats, t('Team pace'), { reward: true })
-    + (session ? renderSalesCallsCard(t(ts && !showAll ? 'Plan sellers: sales & call time' : 'Team sales & call time'), stats.entries, calls, m) : '')
-    + `<div class="grid-2">${renderLeaderboardCard(m)}${renderLatestSalesCard(all.entries, m)}</div>`
-    + renderClassMix(all.entries, t('Sales by client class'));
+    + grid;
+}
+
+/* ---------- E3 rail cards ---------- */
+function e3Rows(rows, val, label, max){
+  const mx = max || Math.max(...rows.map(val), 1);
+  return `<div class="e3-rows">${rows.map((r, i) => `<div class="e3-row ${i === 0 && val(r) > 0 ? 'lead' : ''}" data-tip="${esc(tipRows(r.name, [[t('Sold'), fmt(r.sold || 0) + " so'm"], [t('Sales'), String(r.count || 0)], [t('Behind leader'), i ? fmt((rows[0].sold || 0) - (r.sold || 0)) : '—']]))}"><span>${esc(r.name)}</span><div class="t"><i style="width:${Math.max(0, Math.min(100, val(r) / mx * 100)).toFixed(1)}%"></i></div><span class="num">${label(r)}</span></div>`).join('')}</div>`;
+}
+function renderWinnerCard(){
+  if (raceTeams().length < 2) return '';
+  const mon = addDaysStr(mondayOf(todayStr()), -7);
+  const rows = raceRows(mon), w = rows[0];
+  if (!w || !w.sold) return '';
+  return `<section class="card e3-win" aria-label="${esc(t('Last week’s winner'))}">
+    ${cardHead('crown', esc(t('Last week’s winner')), `<span class="muted">${esc(raceLabel(mon))}</span>`)}
+    <div class="nm">${esc(w.name)}</div>
+    <div class="muted"><span class="num">${fmtShort(w.sold)}</span> · ${esc(cnt(w.count, '{n} sale', '{n} sales'))}${rows[1] ? ' · ' + esc(t('ahead of {team} by {v}', { team: rows[1].name, v: fmtShort(w.sold - rows[1].sold) })) : ''}</div>
+  </section>`;
+}
+function renderRaceMini(){
+  if (raceTeams().length < 2) return '';
+  const today = todayStr(), mon = mondayOf(today);
+  const left = 6 - daysBetween(mon, today);
+  const rows = raceRows(mon);
+  return `<section class="card" aria-label="${esc(t('This week’s race'))}">
+    ${cardHead('trophy', esc(t('This week’s race')), isAdmin() ? `<a class="view-all" href="${hrefFor('race')}">${esc(t('Open'))} →</a>` : '')}
+    ${e3Rows(rows, r => r.sold, r => fmtShort(r.sold))}
+    <p class="e3-note">${esc(raceLabel(mon))} · ${esc(left > 0 ? t('{n} days left', { n: left }) : t('Last day'))}</p>
+  </section>`;
+}
+function renderIdleCard(team){
+  const today = todayStr();
+  const list = activeSellers(team).filter(s => canManage(s.name)).map(s => {
+    const last = data.entries.reduce((m, e) => e.seller === s.name && e.date > m ? e.date : m, '');
+    const from = last || (s.startDate && s.startDate > currentMonthKey() + '-01' ? s.startDate : currentMonthKey() + '-01');
+    return { s, last, days: daysBetween(from, today) };
+  }).filter(x => x.days >= 3).sort((a, b) => b.days - a.days);
+  return `<section class="card" aria-label="${esc(t('No sale in 3+ days'))}">
+    ${cardHead('alert', esc(t('No sale in 3+ days')), `<span class="muted">${esc(cnt(list.length, '{n} seller', '{n} sellers'))}</span>`)}
+    ${list.length ? `<ul class="e3-list">${list.map(x => `<li><a class="who" href="${hrefFor('seller', { name: x.s.name })}" style="text-decoration:none;color:inherit"><b>${esc(x.s.name)}</b><small>${esc(teamName(sellerTeam(x.s)))}${x.last ? ' · ' + esc(t('last sale {d}', { d: shortDay(x.last) })) : ' · ' + esc(t('no sales yet'))}</small></a><span class="pill critical">${esc(cnt(x.days, '{n} day', '{n} days'))}</span></li>`).join('')}</ul>` : `<p class="muted">${esc(t('Everyone sold in the last 2 days.'))}</p>`}
+  </section>`;
+}
+
+/* ---------- weekly report (admin) ----------
+   Monday–Sunday: what each team sold, change against the week before, the top
+   sellers and who kept 2:30+ of call time on 6 of 7 days. */
+function weekList(){
+  const out = [], thisMon = mondayOf(todayStr());
+  const first = data.entries.reduce((m, e) => (!m || e.date < m) ? e.date : m, '');
+  let w = raceFirstWeek();
+  if (first && w < first && daysBetween(first, addDaysStr(w, 6)) < 3) w = addDaysStr(w, 7); // skip a first week with under 4 days of data
+  for (; w <= thisMon; w = addDaysStr(w, 7)) out.push(w);
+  return out;
+}
+function weekTotals(mon){
+  const sun = addDaysStr(mon, 6), inW = x => x.date >= mon && x.date <= sun;
+  const ents = data.entries.filter(inW), cl = data.calls.filter(inW);
+  return { sold: sumAmounts(ents), count: ents.length, calls: cl.reduce((a, c) => a + (c.count || 0), 0), minutes: cl.reduce((a, c) => a + c.minutes, 0), ents, cl };
+}
+function weekDelta(a, b){
+  if (!b) return '<span class="muted">—</span>';
+  const v = (a - b) / b * 100;
+  return `<span class="${v >= 0 ? 'wk-up' : 'wk-dn'}">${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(1)}%</span>`;
+}
+function weekSpark(vals, hi, weeks, name){
+  const w = 84, h = 24, mx = Math.max(...vals, 1), mn = Math.min(...vals), r = mx - mn || 1;
+  const pts = vals.map((v, i) => `${(vals.length > 1 ? i / (vals.length - 1) : 0) * (w - 4) + 2},${(h - 3 - (v - mn) / r * (h - 6)).toFixed(1)}`);
+  const last = pts[pts.length - 1].split(',');
+  const tip = weeks ? tipRows(name ? t('{team} · last {n} weeks', { team: name, n: weeks.length }) : t('Last {n} weeks', { n: weeks.length }), weeks.map((wk, i) => [raceLabel(wk), fmtShort(vals[i])])) : '';
+  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"${tip ? ` data-tip="${esc(tip)}"` : ''}><polyline points="${pts.join(' ')}" fill="none" stroke="${hi ? 'var(--acc)' : 'var(--ink-faint)'}" stroke-width="1.6" stroke-linejoin="round"/><circle cx="${last[0]}" cy="${last[1]}" r="2.5" fill="${hi ? 'var(--acc)' : 'var(--ink-faint)'}"/></svg>`;
+}
+function setWeeklyWeek(w){ ui.weeklyWeek = w; render({ fresh: true }); }
+function setWeeklyTeam(id){ ui.weeklyTeam = ui.weeklyTeam === id ? '' : id; render(); }
+function weeklyChart(weeks, k, teamId){
+  const W = 1100, H = 300, L = 60, R = 34, T = 16, B = 30;
+  const tot = weeks.map(w => weekTotals(w).sold);
+  const ser = teamId ? weeks.map(w => (raceRows(w).find(r => r.id === teamId) || { sold: 0 }).sold) : tot;
+  const avg = teamId ? tot.map(v => v / Math.max(raceTeams().length, 1)) : null;
+  const all = ser.concat(avg || []);
+  const raw = Math.max(...all, 1), mag = Math.pow(10, Math.floor(Math.log10(raw / 4))), step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(st => st * 4 >= raw) || mag * 10;
+  const mx = step * 4, mn = 0;
+  const x = i => L + (weeks.length > 1 ? i / (weeks.length - 1) : 0.5) * (W - L - R), y = v => T + (1 - (v - mn) / (mx - mn)) * (H - T - B);
+  const ticks = [0, 1, 2, 3, 4].map(i => mn + (mx - mn) * i / 4);
+  const line = (a, col, sw) => `<polyline fill="none" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round" points="${a.map((v, i) => x(i).toFixed(1) + ',' + y(v).toFixed(1)).join(' ')}"/>`;
+  return `<svg class="wk-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(t('Sold per week'))}">
+    ${ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" stroke="var(--line)"/><text x="${L - 8}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${esc(fmtShort(v))}</text>`).join('')}
+    ${weeks.map((w, i) => `<text x="${x(i).toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(shortDay(w))}</text>`).join('')}
+    <line x1="${x(k)}" x2="${x(k)}" y1="${T}" y2="${H - B}" stroke="var(--ink-faint)" stroke-dasharray="3 3" opacity=".6"/>
+    ${avg ? line(avg, 'var(--ink-faint)', 1.6) : ''}${line(ser, 'var(--acc)', 2.4)}
+    ${ser.map((v, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="${i === k ? 5 : 3}" fill="${i === k ? 'var(--acc)' : 'var(--bg)'}" stroke="var(--acc)" stroke-width="2"/>`).join('')}
+    ${weeks.map((w, i) => {
+      // one hover area per week, centred on its point, with the exact numbers
+      const band = (W - L - R) / Math.max(weeks.length - 1, 1);
+      const x0 = Math.max(L - 10, x(i) - band / 2), x1 = Math.min(W - R + 10, x(i) + band / 2);
+      const wt = weekTotals(w);
+      const prevV = i > 0 ? ser[i - 1] : null;
+      const ch = prevV ? (ser[i] - prevV) / prevV * 100 : null;
+      const rows = [[teamId ? teamName(teamId) : t('All teams'), fmt(Math.round(ser[i])) + " so'm"]];
+      if (avg) rows.push([t('Team average'), fmt(Math.round(avg[i])) + " so'm"], [t('Versus average'), (ser[i] >= avg[i] ? '+' : '−') + fmtShort(Math.abs(ser[i] - avg[i]))]);
+      if (!teamId) rows.push([t('Sales'), String(wt.count)], [t('Calls'), fmt(wt.calls)]);
+      rows.push([t('Change vs week before'), ch == null ? '—' : (ch >= 0 ? '+' : '−') + Math.abs(ch).toFixed(1) + '%']);
+      return `<rect class="ch-hit" x="${x0.toFixed(1)}" y="${T}" width="${(x1 - x0).toFixed(1)}" height="${H - T - B}" data-tip="${esc(tipRows(raceLabel(w) + (w === mondayOf(todayStr()) ? ' · ' + t('this week') : ''), rows))}"/>`;
+    }).join('')}
+  </svg>`;
+}
+function viewWeekly(){
+  const teams = raceTeams();
+  const weeks = weekList();
+  const thisMon = mondayOf(todayStr());
+  const done = weeks.filter(w => w < thisMon);
+  let mon = ui.weeklyWeek && weeks.indexOf(ui.weeklyWeek) !== -1 ? ui.weeklyWeek : (done[done.length - 1] || thisMon);
+  ui.weeklyWeek = mon;
+  const k = weeks.indexOf(mon), prev = k > 0 ? weeks[k - 1] : null;
+  const running = mon === thisMon;
+  const cur = weekTotals(mon), pw = prev ? weekTotals(prev) : null;
+  const rows = raceRows(mon), prows = prev ? raceRows(prev) : [];
+  const spark = weeks.slice(Math.max(0, k - 7), k + 1);
+  const picker = `<select class="input-sm" onchange="setWeeklyWeek(this.value)" aria-label="${esc(t('Week'))}">${weeks.slice().reverse().map(w => `<option value="${w}" ${w === mon ? 'selected' : ''}>${esc(raceLabel(w))}${w === thisMon ? ' · ' + esc(t('this week')) : ''}</option>`).join('')}</select>`;
+  const top = rows[0];
+  const title = !top || !top.sold ? t('Weekly report') : running ? t('{team} leads the week with {v}', { team: top.name, v: fmtShort(top.sold) }) : t('{team} won the week with {v}', { team: top.name, v: fmtShort(top.sold) });
+  // Sellers: money in the week, and days with 2:30+ (150 min) of call time.
+  const bySeller = {};
+  cur.ents.forEach(e => { const b = bySeller[e.seller] = bySeller[e.seller] || { sold: 0, count: 0 }; b.sold += e.amount; b.count++; });
+  const best = Object.keys(bySeller).map(n => ({ name: n, ...bySeller[n] })).sort((a, b) => b.sold - a.sold).slice(0, 5);
+  const topNames = best.slice(0, 3).map(x => x.name);
+  const long = {};
+  cur.cl.forEach(c => { if (c.minutes >= 150) long[c.seller] = (long[c.seller] || 0) + 1; });
+  const dialog = Object.keys(long).filter(n => long[n] >= 6).sort();
+  const strip = `<section class="stat-grid" aria-label="${esc(t('Key numbers'))}">
+    <div class="stat-tile"><div class="stat-label">${esc(t('Sold'))}</div><div class="stat-value num">${fmtShort(cur.sold)}</div><div class="stat-sub">${pw ? weekDelta(cur.sold, pw.sold) + ' ' + esc(t('vs last week')) : '—'}</div></div>
+    <div class="stat-tile"><div class="stat-label">${esc(t('Sales'))}</div><div class="stat-value num">${cur.count}</div><div class="stat-sub">${pw ? weekDelta(cur.count, pw.count) + ' ' + esc(t('vs last week')) : '—'}</div></div>
+    <div class="stat-tile"><div class="stat-label">${esc(t('Calls'))}</div><div class="stat-value num">${fmt(cur.calls)}</div><div class="stat-sub">${pw ? weekDelta(cur.calls, pw.calls) + ' ' + esc(t('vs last week')) : '—'}</div></div>
+    <div class="stat-tile"><div class="stat-label">${esc(t('Avg check'))}</div><div class="stat-value num">${cur.count ? fmtShort(cur.sold / cur.count) : '—'}</div><div class="stat-sub">${pw && cur.count && pw.count ? weekDelta(cur.sold / cur.count, pw.sold / pw.count) + ' ' + esc(t('vs last week')) : '—'}</div></div>
+  </section>`;
+  const sel = ui.weeklyTeam && teams.some(x => x.id === ui.weeklyTeam) ? ui.weeklyTeam : '';
+  const standings = `<section class="card" aria-label="${esc(t('Team standings'))}">
+    ${cardHead('trophy', esc(t('Team standings')), `<span class="muted">${esc(t('Tap a team to draw it on the chart'))}</span>`)}
+    <div class="table-wrap free"><table><thead><tr><th>#</th><th>${esc(t('Team'))}</th><th class="align-right">${esc(t('Sold'))}</th><th class="align-right">${esc(t('Change'))}</th><th class="align-right">${esc(t('Sales'))}</th><th class="align-right">${esc(t('Avg check'))}</th><th class="align-right">${esc(t('Call time'))}</th><th class="align-right">${esc(t('8 weeks'))}</th></tr></thead>
+    <tbody>${rows.map((r, i) => { const p = prows.find(x => x.id === r.id); const series = spark.map(w => (raceRows(w).find(x => x.id === r.id) || { sold: 0 }).sold);
+      return `<tr class="go ${sel === r.id ? 'selected' : ''}" onclick="setWeeklyTeam('${esc(r.id)}')" tabindex="0" onkeydown="if(event.key==='Enter')setWeeklyTeam('${esc(r.id)}')"><td class="muted num">${i + 1}</td><td><b style="font-weight:${i ? 500 : 650}">${esc(r.name)}</b>${i === 0 && r.sold ? ` <span class="pill ok">${esc(running ? t('Leading') : t('Winner'))}</span>` : ''}</td><td class="align-right num">${fmtShort(r.sold)}</td><td class="align-right num">${p ? weekDelta(r.sold, p.sold) : '—'}</td><td class="align-right num">${r.count}</td><td class="align-right num">${r.count ? fmtShort(r.sold / r.count) : '—'}</td><td class="align-right num">${(r.minutes ? fmtHM(r.minutes) : "—")}</td><td class="align-right">${weekSpark(series, sel ? sel === r.id : i === 0, spark, r.name)}</td></tr>`; }).join('')}</tbody></table></div>
+  </section>`;
+  const chart = `<section class="card" aria-label="${esc(t('Sold per week'))}">
+    ${cardHead('chart', esc(sel ? t('{team} against the team average', { team: teamName(sel) }) : t('Sold per week, all teams')), `<span class="legend-dots"><span><i style="background:var(--acc)"></i>${esc(sel ? teamName(sel) : t('All teams'))}</span>${sel ? `<span><i style="background:var(--ink-faint)"></i>${esc(t('Team average'))}</span>` : ''}</span>`)}
+    ${weeklyChart(weeks, k, sel)}
+  </section>`;
+  const side = `<section class="card" aria-label="${esc(t('Top sellers'))}">
+    ${cardHead('crown', esc(t('Top sellers')))}
+    ${best.length ? `<ul class="e3-list">${best.map((b, i) => `<li><span class="who"><b>${i + 1}. ${esc(b.name)}</b><small>${esc(teamName(teamOfName(b.name)))} · ${esc(cnt(b.count, '{n} sale', '{n} sales'))}</small></span><span class="num">${fmtShort(b.sold)}</span></li>`).join('')}</ul>` : `<p class="muted">${esc(t('No sales this week yet.'))}</p>`}
+  </section>
+  <section class="card" aria-label="${esc(t('Call time 2:30+ on 6 of 7 days'))}">
+    ${cardHead('pause', esc(t('Call time 2:30+ on 6 of 7 days')), `<span class="muted">${esc(cnt(dialog.length, '{n} seller', '{n} sellers'))}</span>`)}
+    ${dialog.length ? `<ul class="e3-list">${dialog.map(n => `<li><span class="who"><b>${esc(n)}</b><small>${esc(teamName(teamOfName(n)))}</small></span>${topNames.indexOf(n) !== -1 ? `<span class="pill ok">${esc(t('Top 3'))}</span>` : `<span class="muted">${esc(cnt(long[n], '{n} day', '{n} days'))}</span>`}</li>`).join('')}</ul>` : `<p class="muted">${esc(t('Nobody kept 2:30+ of call time on 6 days this week.'))}</p>`}
+    <p class="e3-note">${esc(t('Hard work that did not turn into sales yet: worth a coaching talk.'))}</p>
+  </section>`;
+  const nav = `<div class="button-row" style="margin:0">${picker}</div>`;
+  return pageHead(esc(t('Weekly report · {w}', { w: raceLabel(mon) })), esc(title), '', nav)
+    + strip
+    + `<div class="e3-cols"><div>${standings}${chart}</div><aside>${side}</aside></div>`;
 }
 
 function renderLeaderCard(m, team){
@@ -1655,7 +1839,7 @@ async function attemptLogin(u, p){
     if (res.ok){
       startSession(res);
       authBusy = false;
-      const target = afterLogin && canAccess(afterLogin.name) ? afterLogin : { name: homeFor(), params: {} };
+      const target = afterLogin && canAccess(afterLogin.name) && !(isSeller() && afterLogin.name === 'dashboard') ? afterLogin : { name: homeFor(), params: {} };
       afterLogin = null;
       ui.openRiskLevel = 'auto';
       ui.month = currentMonthKey();
@@ -1812,6 +1996,146 @@ function renderPayCard(name, m, stats, asAdmin){
     </section>`;
 }
 
+/* ---------- layout helpers for the 12-column pages ---------- */
+function span(n, html, cls){ return html ? `<div class="s${n}${cls ? ' ' + cls : ''}">${html}</div>` : ''; }
+function sellerSwitch(on){
+  if (!isSeller()) return '';
+  return `<nav class="seg-nav" aria-label="${esc(t('View'))}"><a href="${hrefFor('mysales')}" class="${on === 'mysales' ? 'on' : ''}">${esc(t('My sales'))}</a><a href="${hrefFor('dashboard')}" class="${on === 'dashboard' ? 'on' : ''}">${esc(t('Team dashboard'))}</a></nav>`;
+}
+function sellerSubline(name, m){
+  const s = sellerByName(name), info = sellerInfo(name, m);
+  if (!s) return '';
+  return [teamName(sellerTeam(s)), info.plan ? catLabel(info.cat) + ' · ' + t('plan {n}', { n: fmt(info.plan) }) : t('No plan'), s.restDay != null ? t('Rests: {d}', { d: weekdayName(s.restDay) }) : ''].filter(Boolean).join(' · ');
+}
+function tipRows(title, rows){
+  return `<b>${esc(title)}</b>` + rows.map(([k, v]) => `<div class="tr2"><span>${esc(k)}</span><span class="num">${esc(v)}</span></div>`).join('');
+}
+function hm(min){ min = Math.max(0, Math.round(min)); return Math.floor(min / 60) + ':' + String(min % 60).padStart(2, '0'); }
+
+/* ---------- what it takes to reach the goal ----------
+   From the seller's last 6 working days (leads taken, call time) and the month's
+   conversion as the RNP page counts it (sales ÷ leads taken), work out how many
+   leads and how much dialogue a day each goal needs until month end. */
+function goalInputs(name, m, stats, info){
+  const today = todayStr(), rest = info.restDow;
+  const mine = stats.entries;
+  const leadsM = data.leads.filter(l => l.seller === name && l.date.slice(0, 7) === m);
+  const callsM = data.calls.filter(c => c.seller === name && c.date.slice(0, 7) === m);
+  const takenM = leadsM.reduce((a, l) => a + l.taken, 0);
+  const minM = callsM.reduce((a, c) => a + c.minutes, 0);
+  // last 6 working days before today (rest days and days before the start are skipped)
+  const days = [];
+  for (let d = today, guard = 0; days.length < 6 && guard < 40; guard++){
+    d = addDaysStr(d, -1);
+    if (rest != null && isRestDate(d, rest)) continue;
+    const s = sellerByName(name);
+    if (s && s.startDate && d < s.startDate) break;
+    days.push(d);
+  }
+  const lead = d => (data.leads.find(l => l.seller === name && l.date === d) || {}).taken;
+  const mins = d => (data.calls.find(c => c.seller === name && c.date === d) || {}).minutes;
+  const rows = days.slice().reverse().map(d => ({ d, leads: lead(d), mins: mins(d) }));
+  const logged = rows.filter(r => r.leads != null), loggedM = rows.filter(r => r.mins != null);
+  return {
+    rows, leadsAvg: logged.length ? logged.reduce((a, r) => a + r.leads, 0) / logged.length : null,
+    minsAvg: loggedM.length ? loggedM.reduce((a, r) => a + r.mins, 0) / loggedM.length : null,
+    conv: takenM ? mine.length / takenM : null, takenM, sales: mine.length,
+    avg: mine.length ? stats.totalSold / mine.length : null, perMin: minM ? stats.totalSold / minM : null, minM,
+  };
+}
+function setGoalPct(p){ ui.goalPct = Number(p); render(); }
+function renderGoalCard(name, m, stats, info){
+  const g = goalInputs(name, m, stats, info);
+  const left = Math.max(stats.daysLeft, 1);
+  const marks = Array.from(new Set((info.tiers || []).map(x => x.from).filter(x => x > 0).concat([100]))).sort((a, b) => a - b);
+  const calc = k => {
+    const money = Math.max(0, info.plan * k / 100 - stats.totalSold) / left;
+    const sales = g.avg ? money / g.avg : null;
+    return { k, money, sales, leads: sales != null && g.conv ? sales / g.conv : null, mins: g.perMin ? money / g.perMin : null, conv: sales != null && g.leadsAvg ? sales / g.leadsAvg : null, reached: stats.totalSold >= info.plan * k / 100 };
+  };
+  const goals = marks.map(calc);
+  const okL = x => x.leads != null && g.leadsAvg != null && x.leads <= g.leadsAvg;
+  const okM = x => x.mins != null && g.minsAvg != null && x.mins <= g.minsAvg;
+  const def = goals.find(x => !(okL(x) && okM(x)) && !x.reached) || goals[goals.length - 1];
+  const sel = goals.find(x => x.k === ui.goalPct) || goals.find(x => x.k === 100) || def;
+  const ready = g.avg && g.conv && g.leadsAvg != null && g.minsAvg != null && g.perMin;
+  const wd = d => `${weekday(d)} ${parseYmd(d).getDate()}`;
+  const tile = (label, value, sub, tip) => `<div class="gtile" data-tip="${esc(tip)}"><div class="kl">${esc(label)}</div><div class="kv num">${value}</div><div class="kx">${esc(sub)}</div></div>`;
+  const mineHtml = `
+    <div class="gtiles">
+      ${tile(t('Leads taken / day'), g.leadsAvg != null ? g.leadsAvg.toFixed(1) : '—', t('last 6 working days'), tipRows(t('Leads taken · last 6 working days'), g.rows.map(r => [wd(r.d), r.leads != null ? String(r.leads) : t('not logged')]).concat([[t('Average'), g.leadsAvg != null ? g.leadsAvg.toFixed(1) : '—']])))}
+      ${tile(t('Dialogue time / day'), g.minsAvg != null ? hm(g.minsAvg) : '—', t('h:mm on calls · last 6 working days'), tipRows(t('Dialogue time · last 6 working days'), g.rows.map(r => [wd(r.d), r.mins != null ? hm(r.mins) : t('not logged')]).concat([[t('Average'), g.minsAvg != null ? hm(g.minsAvg) : '—']])))}
+      ${tile(t('Conversion (RNP)'), g.conv != null ? (g.conv * 100).toFixed(1) + '%' : '—', t('{s} sales from {l} leads taken', { s: g.sales, l: g.takenM }), tipRows(t('Conversion, as RNP counts it'), [[t('Sales this month'), String(g.sales)], [t('Leads taken this month'), String(g.takenM)], [t('Leads → sales'), g.conv != null ? (g.conv * 100).toFixed(1) + '%' : '—']]))}
+      ${tile(t('Average check'), g.avg ? fmt(g.avg) : '—', t("so'm per sale"), tipRows(t('Average check'), [[t('Sold this month'), fmt(stats.totalSold)], [t('Sales'), String(g.sales)]]))}
+    </div>
+    <div class="gspark">${g.rows.map(r => `<i data-tip="${esc(tipRows(wd(r.d), [[t('Leads taken'), r.leads != null ? String(r.leads) : '—'], [t('Dialogue'), r.mins != null ? hm(r.mins) : '—']]))}" style="height:${r.leads ? Math.min(100, r.leads / Math.max(...g.rows.map(x => x.leads || 0), 1) * 100) : 3}%"></i>`).join('')}</div>
+    <div class="kx gsub"><span>${esc(t('Leads per day, last 6 working days'))}</span></div>
+    <div class="gworth"><div class="kl">${esc(t('1 lead taken is worth'))}<b class="num">${g.conv && g.avg ? '≈ ' + fmt(g.conv * g.avg) : '—'}</b></div><div class="kl">${esc(t('1 minute of dialogue is worth'))}<b class="num">${g.perMin ? '≈ ' + fmt(g.perMin) : '—'}</b></div></div>`;
+  if (!ready){
+    return `<section class="card goal-card" aria-label="${esc(t('What it takes to reach your goal'))}">${cardHead('target', esc(t('What it takes to reach your goal')))}
+      <div class="goal-wrap"><div>${mineHtml}</div><div class="empty">${esc(t('Not enough data yet. This fills in once there are sales, leads taken and call time logged this month.'))}</div></div></section>`;
+  }
+  const gauge = (label, now, need, f, unit, k) => {
+    const scale = Math.max(now, need) * 1.15 || 1, diff = need - now;
+    return `<div class="gauge-row" data-tip="${esc(tipRows(t('{label} for {p}% of plan', { label, p: k }), [[t('Now'), f(now) + unit], [t('Needed every day'), f(need) + unit], [t('Difference'), diff > 0 ? '+' + f(diff) + unit : t('already enough')], [t('Increase'), diff > 0 ? '+' + Math.round(diff / now * 100) + '%' : '—']]))}">
+      <div class="gr-top"><span>${esc(label)}</span><span><span class="num muted">${f(now)}</span> <span class="muted">→</span> <b class="num">${f(need)}</b><span class="muted">${esc(unit)}</span></span></div>
+      <div class="gauge"><i style="width:${(now / scale * 100).toFixed(1)}%"></i><b style="left:${(need / scale * 100).toFixed(1)}%"></b></div>
+      <div class="gr-bot"><span class="muted">${esc(t('now'))}</span><span class="${diff > 0 ? 'warn-txt' : 'good-txt'}">${diff > 0 ? esc(t('+{v} a day · +{p}%', { v: f(diff) + unit, p: Math.round(diff / now * 100) })) : esc(t('already enough'))}</span><span class="accent-txt">${esc(t('needed'))}</span></div></div>`;
+  };
+  const chips = goals.map(x => `<button type="button" class="goal-chip ${x.k === sel.k ? 'on' : ''}" onclick="setGoalPct(${x.k})" aria-pressed="${x.k === sel.k}">${x.k}%${x.reached ? ' ✓' : okL(x) && okM(x) ? ' <span class="good-txt">✓</span>' : ''}</button>`).join('');
+  const rows = goals.map(x => {
+    const st = x.reached ? `<span class="pill ok">${esc(t('Reached'))}</span>` : okL(x) && okM(x) ? `<span class="pill ok">${esc(t('On track'))}</span>`
+      : `<span class="pill warn">+${Math.max(0, Math.ceil(x.leads - g.leadsAvg))} ${esc(t('leads'))} · +${hm(Math.max(0, x.mins - g.minsAvg))}</span>`;
+    return `<tr class="${x.k === sel.k ? 'is-me' : ''}" onclick="setGoalPct(${x.k})" style="cursor:pointer"><td><b class="num">${x.k}%</b> <span class="muted num">· ${fmtShort(info.plan * x.k / 100)}</span></td><td class="num align-right">${fmtShort(x.money)}</td><td class="num align-right">${x.sales.toFixed(1)}</td><td class="num align-right ${okL(x) ? 'good-txt' : ''}">${x.reached ? '—' : Math.ceil(x.leads)}</td><td class="num align-right ${okM(x) ? 'good-txt' : ''}">${x.reached ? '—' : hm(x.mins)}</td><td class="align-right">${st}</td></tr>`;
+  }).join('');
+  return `<section class="card goal-card" aria-label="${esc(t('What it takes to reach your goal'))}">
+    ${cardHead('target', esc(t('What it takes to reach your goal')), `<span class="muted">${esc(t('from your last 6 working days and your RNP conversion · {d} left', { d: cnt(stats.daysLeft, '{n} day', '{n} days') }))}</span>`)}
+    <div class="goal-wrap">
+      <div><div class="goal-sub">${esc(t('Your numbers now'))}</div>${mineHtml}</div>
+      <div>
+        <div class="goal-head"><span class="goal-sub" style="margin:0">${esc(t('Goal'))}</span><div class="goal-chips">${chips}</div></div>
+        ${gauge(t('Leads taken per day'), g.leadsAvg, sel.leads, v => String(Math.round(v)), ' ' + t('leads'), sel.k)}
+        ${gauge(t('Dialogue time per day'), g.minsAvg, sel.mins, hm, ' h', sel.k)}
+        <div class="goal-alt" data-tip="${esc(tipRows(t('Another way to reach {p}%', { p: sel.k }), [[t('Same leads, better conversion'), (sel.conv * 100).toFixed(1) + '%'], [t('Conversion now'), (g.conv * 100).toFixed(1) + '%']]))}"><b>${esc(t('Or raise conversion.'))}</b> <span class="muted">${esc(t('Keep taking {l} leads a day and close {c} of them, instead of {n}.', { l: Math.round(g.leadsAvg), c: (sel.conv * 100).toFixed(1) + '%', n: (g.conv * 100).toFixed(1) + '%' }))}</span></div>
+      </div>
+      <div>
+        <div class="table-wrap free"><table class="goal-table"><thead><tr><th>${esc(t('Goal'))}</th><th class="align-right">${esc(t('Per day'))}</th><th class="align-right">${esc(t('Sales'))}</th><th class="align-right">${esc(t('Leads'))}</th><th class="align-right">${esc(t('Dialogue'))}</th><th class="align-right">${esc(t('Versus now'))}</th></tr></thead><tbody>${rows}</tbody></table></div>
+        <p class="hint">${esc(t('Every number is per working day. Green means your current numbers already cover it. Leads = sales needed ÷ conversion. Dialogue = money needed ÷ what 1 minute of dialogue brings.'))}</p>
+      </div>
+    </div>
+  </section>`;
+}
+
+/* Today's standards, calls and leads, at a glance, with a link to fill them in. */
+function renderTodayStandards(name, asAdmin){
+  const today = todayStr();
+  const rest = isSellerRestDate(name, today);
+  const call = data.calls.find(c => c.seller === name && c.date === today);
+  const ld = data.leads.find(l => l.seller === name && l.date === today);
+  const rows = data.standards.map(std => {
+    const r = findActivity(today, name, std.name), v = r ? r.value : 0, ok = v >= std.minPerDay;
+    return `<div class="std-row" data-tip="${esc(tipRows(std.name, [[t('Logged'), r ? String(v) : t('not logged')], [t('Daily goal'), String(std.minPerDay)], [t('Short by'), ok ? '0' : String(std.minPerDay - v)]]))}"><span>${esc(std.name)}</span><span class="num">${r ? v : '—'} / ${std.minPerDay}</span><div class="bar-track"><span style="width:${Math.min(100, std.minPerDay ? v / std.minPerDay * 100 : 0)}%;background:${ok ? 'var(--good)' : 'var(--warn)'}"></span></div></div>`;
+  }).join('');
+  const met = data.standards.filter(std => { const r = findActivity(today, name, std.name); return r && r.value >= std.minPerDay; }).length;
+  const pill = rest ? `<span class="pill">${esc(t('Rest day'))}</span>` : `<span class="pill ${met === data.standards.length && data.standards.length ? 'ok' : 'warn'}">${esc(t('{m}/{n} reached', { m: met, n: data.standards.length }))}</span>`;
+  return `<section class="card" aria-label="${esc(t('Today’s standards & calls'))}">
+    ${cardHead('check', esc(t('Today’s standards & calls')), pill)}
+    ${rows || `<p class="muted">${esc(t('Your admin hasn’t defined any daily standards yet.'))}</p>`}
+    <div class="std-row" data-tip="${esc(tipRows(t('Calls today'), [[t('Calls'), call ? String(call.count) : '—'], [t('Call time'), call ? hm(call.minutes) : '—']]))}"><span>${esc(t('Calls · call time'))}</span><span class="num">${call ? call.count + ' · ' + hm(call.minutes) : '—'}</span><div class="bar-track"><span style="width:${call ? Math.min(100, call.minutes / 150 * 100) : 0}%"></span></div></div>
+    <div class="std-foot"><span class="muted">${esc(t('Leads today'))}: <span class="num">${ld ? ld.taken : '—'}</span> ${esc(t('taken'))} · <span class="num">${ld ? ld.contacted : '—'}</span> ${esc(t('contacted'))}</span>
+    <a class="btn btn-ghost btn-sm" href="${asAdmin ? hrefFor('seller', { name, tab: 'standards' }) : hrefFor('standards')}">${esc(t('Fill in today’s numbers'))}</a></div>
+  </section>`;
+}
+
+/* The seller's own latest sales, newest first. */
+function renderMyLatest(name, m, asAdmin){
+  const list = data.entries.filter(e => e.seller === name && e.date.slice(0, 7) === m).slice().sort((a, b) => b.date < a.date ? -1 : b.date > a.date ? 1 : 0).slice(0, 7);
+  return `<section class="card" aria-label="${esc(t('Latest sales'))}">
+    ${cardHead('receipt', esc(asAdmin ? t('Latest sales') : t('My latest sales')), `<a class="view-all" href="${asAdmin ? hrefFor('seller', { name, tab: 'entries' }) : hrefFor('myentries')}">${esc(t('Edit in entries'))} →</a>`)}
+    ${list.length ? `<div class="table-wrap free"><table class="nowrap-t"><thead><tr><th>${esc(t('Date'))}</th><th>${esc(t('Product'))}</th><th>${esc(t('Class'))}</th><th class="hide-m">${esc(t('Payment'))}</th><th class="align-right">${esc(t('Amount'))}</th></tr></thead><tbody>${list.map(e => `<tr><td class="muted">${esc(shortDay(e.date))}</td><td>${esc(e.product || '—')}</td><td>${classPill(e.cls)}</td><td class="muted hide-m">${esc(e.payment || '—')}</td><td class="num align-right">${fmt(e.amount)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="empty">${esc(t('No sales yet this month.'))}</p>`}
+  </section>`;
+}
+
 function renderSellerSales(name, asAdmin){
   const s = sellerByName(name);
   if (!s) return notFoundCard(name);
@@ -1833,21 +2157,20 @@ function renderSellerSales(name, asAdmin){
   const calls = renderSalesCallsCard(asAdmin ? t('{name}: sales & call time', { name }) : t('Your sales & call time'), stats.entries, data.calls.filter(c => c.seller === name), m, info.pf.startDay);
   const week = past ? '' : renderWeekStrip(name, info.fullPlan, info.pf.dim);
   if (!info.plan){
-    return quick
-      + `<div class="grid-2">${renderRankCard(name, m)}${week || mix}</div>`
-      + calls + (week ? mix : '')
-      + renderPayCard(name, m, stats, asAdmin);
+    return quick + `<div class="e3-g">`
+      + span(6, renderRankCard(name, m)) + span(6, week || mix)
+      + span(12, calls) + (week ? span(12, mix) : '')
+      + span(12, renderPayCard(name, m, stats, asAdmin)) + `</div>`;
   }
   const note = [info.own ? t('own plan') : '', startNote(info, m)].filter(Boolean).join(' · ');
-  return quick
-    + renderHero(t('Plan · {cat}', { cat: catLabel(info.cat) }), info.plan, stats, marks, note)
-    + renderTierNeeds(info, stats, m)
-    + renderStatTiles(stats, todaySold, false)
-    + `<div class="grid-2">${renderRankCard(name, m)}${week || mix}</div>`
-    + calls
-    + renderChartCard(stats, asAdmin ? t('{name}’s pace', { name }) : t('Your pace'), { reward: false, guides: marks })
-    + (week ? mix : '')
-    + renderPayCard(name, m, stats, asAdmin);
+  return quick + `<div class="e3-g">`
+    + span(7, renderHero(t('Plan · {cat}', { cat: catLabel(info.cat) }), info.plan, stats, marks, note) + renderStatTiles(stats, todaySold, false), 'stk') + span(5, renderPayCard(name, m, stats, asAdmin))
+    + (past ? '' : span(12, renderGoalCard(name, m, stats, info)))
+    + span(12, renderTierNeeds(info, stats, m))
+    + (week ? span(6, week) + span(6, renderTodayStandards(name, asAdmin)) : '')
+    + span(8, calls) + span(4, renderRankCard(name, m) + mix, 'stk')
+    + span(7, renderChartCard(stats, asAdmin ? t('{name}’s pace', { name }) : t('Your pace'), { reward: false, guides: marks })) + span(5, renderMyLatest(name, m, asAdmin))
+    + `</div>`;
 }
 
 /* For every pay tier: how much to sell per day, from today to month end, to reach it. */
@@ -2093,7 +2416,7 @@ function setActivityDate(name, v){
 
 function viewMySales(){
   const m = viewMonth();
-  return pageHead(esc(t('My sales & pay')), esc(t('Hi, {name}', { name: session.name })), '', monthSwitch())
+  return pageHead(esc(t('My sales & pay')), esc(t('Hi, {name}', { name: session.name.split(' ')[0] })), esc(sellerSubline(session.name, m)), sellerSwitch('mysales') + monthSwitch())
     + pastBanner(m) + renderSellerSales(session.name, false);
 }
 function viewMyEntries(){
@@ -2727,7 +3050,7 @@ function viewRace(){
 
   // bars
   const bars = rows.map((r, i) => `
-    <div class="race-bar-row ${top && r.id === top.id ? 'win' : ''}">
+    <div class="race-bar-row ${top && r.id === top.id ? 'win' : ''}" data-tip="${esc(tipRows(r.name, [[t('Sold this week'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)], [t('Call time'), r.minutes ? fmtHM(r.minutes) : '—'], [t('Behind leader'), top && r.id !== top.id ? fmt(top.sold - r.sold) : '—']]))}">
       <span class="race-rank num">${i + 1}</span>
       <span class="race-name">${esc(r.name)}${top && r.id === top.id ? ` ${icon('crown')}` : ''}</span>
       <span class="race-track"><span style="width:${(r.sold / maxSold * 100).toFixed(1)}%"></span></span>
@@ -2970,7 +3293,7 @@ function openStandardsFor(name, date){ ui.activityDate[name] = date; navigate('s
 
 function viewSettings(){
   if (!isAdmin()) return pageHead(esc(t('Settings')), esc(t('Settings')), '') + appearanceCard() + accountCard() + (DEMO ? demoCard() : '');
-  const tabs = [['pay', 'Plans & pay'], ['teams', 'Teams'], ['standards', 'Standards'], ['rnpsync', 'Sync from RNP'], ['audit', 'Audit log'], ['appearance', 'Language & theme'], ['account', 'Account']];
+  const tabs = [['pay', 'Plans & pay'], ['teams', 'Teams'], ['standards', 'Standards'], ['rnpsync', 'Sync from RNP'], ['audit', 'Audit log'], ['appearance', 'Appearance'], ['account', 'Account']];
   if (!tabs.some(x => x[0] === ui.settingsTab)) ui.settingsTab = 'pay';
   const tabRow = `<div class="tab-row" role="tablist">${tabs.map(([id, label]) =>
     `<button type="button" role="tab" aria-selected="${ui.settingsTab === id}" class="tab-btn ${ui.settingsTab === id ? 'active' : ''}" onclick="setSettingsTab('${id}')">${esc(t(label))}</button>`).join('')}</div>`;
@@ -3440,7 +3763,7 @@ function appearanceCard(){
     <section class="card" aria-label="${esc(t('Theme'))}">
       ${cardHead(th === 'dark' ? 'moon' : 'sun', esc(t('Theme')))}
       <div class="theme-grid">${opt('dark', t('Dark'))}${opt('light', t('Light'))}</div>
-    </section>`;
+    </section>` + (typeof lookCardsHtml === 'function' ? lookCardsHtml() : '');
 }
 
 function accountCard(){

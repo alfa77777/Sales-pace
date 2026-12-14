@@ -20,7 +20,7 @@ const crypto = require('crypto');
 const SITE = path.join(__dirname, '..', 'site');
 const INDEX = path.join(SITE, 'index.html');
 const PLACEHOLDER = 'PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE';
-const ASSETS = ['pace-ui.css', 'pace-lib.js', 'i18n.js', 'app.js'];
+const ASSETS = ['pace-ui.css', 'theme.css', 'pace-lib.js', 'i18n.js', 'look.js', 'tips.js', 'app.js'];
 const URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/;
 
 function fail(msg) {

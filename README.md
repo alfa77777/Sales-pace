@@ -4,7 +4,12 @@ Sales tracking and payroll dashboard for the Englify sales team. Sellers log dai
 
 ## What it does
 
-- **Team dashboard** — plan progress, daily pace needed, leaderboard, latest sales.
+- **Team dashboard** — plan progress, daily pace needed, leaderboard, latest sales, last week's winner, this week's race; admins also get the Action Center and "no sale in 3+ days".
+- **Sellers land on their own page** — after login sellers and team leaders open *My sales & pay*, with a switch to the team dashboard.
+- **Goal calculator** — from the seller's last 6 working days (leads taken, call time) and the month's RNP conversion (sales ÷ leads taken): leads and call time needed per day for each pay tier and 100% of plan.
+- **Weekly report** (admin) — any week's totals with change vs the week before, team standings with trend lines, top sellers, sellers with 2:30+ call time on 6 of 7 days.
+- **Hover details** — every chart, bar and trend line shows its exact numbers on hover (tap on phones).
+- **Appearance** — Settings → Appearance: main colour (8 presets or any colour), panel style (outline, solid, glass), spacing (comfortable, compact), dark / light; saved per device.
 - **Team reward milestones** — 25% of plan by day 10, 55% by day 20, 80% by month end.
 - **Team plan from selected sellers** — the team plan can be a typed number or the sum of the ticked sellers' plans; unticked sellers' sales show separately as "+ extra".
 - **Seller workspaces** — personal pace, forecast, daily target for each commission tier, and pay card.
@@ -27,7 +32,10 @@ Sales tracking and payroll dashboard for the Englify sales team. Sellers log dai
 | `site/app.js` | UI and routing |
 | `site/pace-lib.js` | Pace, forecast and pay calculations |
 | `site/i18n.js` | English / Uzbek strings |
-| `site/pace-ui.css` | Styles (dark and light themes) |
+| `site/pace-ui.css` | Base styles (dark and light themes) |
+| `site/theme.css` | E3 look on top of the base styles: wide 12-column pages, panels, goal calculator, hover details |
+| `site/look.js` | Appearance settings (colour, panel style, spacing), applied before the app draws |
+| `site/tips.js` | Hover details for charts, bars and numbers |
 | `Code.gs` | Google Apps Script backend. The Google Sheet is the database. |
 | `SETUP.md` | Step-by-step setup and troubleshooting |
 | `netlify.toml` | Netlify build settings |
