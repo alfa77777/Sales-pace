@@ -3165,7 +3165,7 @@ function viewToday(){
   }).join('');
   const goalNote = stretched
     ? t('{team} passed the {goal} target, so the finish line moved to its {n}.', { team: leader ? leader.name : '', goal: fmtShort(goal), n: fmtShort(finish) })
-    : t('Finish line: {n} in a day{auto}.', { n: fmtShort(goal), auto: raceGoalSet() ? '' : ' (' + t('automatic: biggest team plan ÷ days in month') + ')' });
+    : t('Finish line: {n} in a day{auto}.', { n: fmtShort(goal), auto: raceGoalSet() || !isAdmin() ? '' : ' (' + t('automatic: biggest team plan ÷ days in month') + ')' });
   const race = rows.length ? `
     <section class="card today-race" aria-label="${esc(t('Today’s race'))}">
       ${cardHead('flag', esc(t('Today’s race')), `<span class="pill ${stretched ? 'ok' : ''}">${icon('flag')}${esc(t('Finish {n}', { n: fmtShort(finish) }))}</span>`)}
