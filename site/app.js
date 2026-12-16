@@ -3058,13 +3058,21 @@ const RACE_CARS = [
   { id: 'aston', name: 'Aston Martin Valkyrie', color: '#1f7a50', ratio: 4.078, wheels: [[20.87, 67.47, 16.27], [79.53, 68.85, 15.64]] }
 ];
 let raceSeen = {}, raceSeenRoute = null;
-/* The car the admin picked for the team, or one by team order. */
-function raceCar(id){
-  const tm = teamById(id), picked = tm && tm.car ? RACE_CARS.find(c => c.id === tm.car) : null;
-  if (picked) return picked;
-  const i = teamsList().findIndex(x => x.id === id);
-  return RACE_CARS[(i < 0 ? 0 : i) % RACE_CARS.length];
+/* Team → car. Cars the admin gave to a team first; every other team gets the next
+   car nobody is driving yet (in list order), so two teams never share by accident. */
+function carAssignments(){
+  const out = {}, used = new Set();
+  teamsList().forEach(tm => { if (tm.car && RACE_CARS.some(c => c.id === tm.car)) { out[tm.id] = tm.car; used.add(tm.car); } });
+  let k = 0;
+  teamsList().forEach(tm => {
+    if (out[tm.id]) return;
+    const free = RACE_CARS.filter(c => !used.has(c.id));
+    const pick = free.length ? free[0] : RACE_CARS[k++ % RACE_CARS.length];
+    out[tm.id] = pick.id; used.add(pick.id);
+  });
+  return out;
 }
+function raceCar(id){ const cid = carAssignments()[id]; return RACE_CARS.find(c => c.id === cid) || RACE_CARS[0]; }
 function raceColor(id){ return raceCar(id).color; }
 /* What the admin typed, or 0 = automatic. */
 function raceGoalSet(){ return Number(cfgFor(currentMonthKey()).raceGoal) || 0; }
@@ -3197,8 +3205,22 @@ function viewToday(){
   const sub = `${esc(dayLabel(day))} · ${esc(t('{n} sold', { n: fmtShort(totalSold) }))} · ${esc(cnt(totalCount, '{n} sale', '{n} sales'))}`;
   return pageHead(esc(t('Live')), esc(t('Today')), sub, '') + race + ranking;
 }
-async function setTeamCar(id, car){
-  await runAction({ action: 'setTeamCar', id, car }, car ? t('{team} now drives the {car}.', { team: teamName(id), car: (RACE_CARS.find(c => c.id === car) || {}).name || car }) : t('{team} car is automatic again.', { team: teamName(id) }), { pendingKey: 'car-' + id });
+/* Give a car to a team. The team that drove it takes over the new team's old car
+   (a swap). "No team": the team that drove it moves to a free car. */
+async function setCarTeam(car, team){
+  const asg = carAssignments(), next = Object.assign({}, asg);
+  const holder = Object.keys(asg).find(id => asg[id] === car && raceTeams().some(x => x.id === id));
+  if (team){
+    if (holder && holder !== team) next[holder] = asg[team];
+    next[team] = car;
+  } else if (holder){
+    const used = new Set(Object.values(asg));
+    const free = RACE_CARS.find(c => !used.has(c.id));
+    if (!free) { showToast(t('Every car has a team. Give this team another car instead.')); render(); return; }
+    next[holder] = free.id;
+  } else return;
+  const name = (RACE_CARS.find(c => c.id === car) || {}).name || car;
+  await runAction({ action: 'setTeamCars', cars: next }, team ? t('{car} now races for {team}.', { car: name, team: teamName(team) }) : t('{car} has no team now.', { car: name }), { pendingKey: 'car-' + car });
 }
 async function saveRaceGoal(){
   const raw = val('race-goal').trim();
@@ -3218,17 +3240,26 @@ function raceGoalCard(){
         <button type="button" class="btn" onclick="saveRaceGoal()" ${busy ? 'disabled' : ''}>${esc(pendingKey === 'race' ? t('Saving…') : t('Save'))}</button>
       </div>
       <p class="hint">${esc(t('Empty = automatic (the biggest team plan ÷ days in the month).'))}</p>
-      <h3 class="sub-head">${esc(t('Team cars'))}</h3>
-      <div class="car-pick">${raceTeams().map(tm => {
-        const car = raceCar(tm.id), picked = (teamById(tm.id) || {}).car || '', own = picked && RACE_CARS.some(c => c.id === picked);
-        return `<div class="car-pick-row">
-          <div class="car-pick-img">${carHtml(car, 0)}</div>
-          <div class="field"><label for="car-${esc(tm.id)}">${esc(tm.name)}</label>
-            <select id="car-${esc(tm.id)}" data-fixed onchange="setTeamCar(${esc(jsArg(tm.id))}, this.value)" ${busy ? 'disabled' : ''}>
-              <option value="" ${own ? '' : 'selected'}>${esc(t('Automatic'))}</option>
-              ${RACE_CARS.map(c => `<option value="${c.id}" ${own && picked === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
-            </select></div>
-        </div>`; }).join('')}</div>
+      <h3 class="sub-head">${esc(t('Cars'))}</h3>
+      <p class="hint">${esc(t('Choose which team drives each car. A team without a chosen car gets a free one automatically.'))}</p>
+      <div class="car-pick">${(() => {
+        const asg = carAssignments(), byCar = {};
+        raceTeams().forEach(tm => { (byCar[asg[tm.id]] = byCar[asg[tm.id]] || []).push(tm); });
+        return RACE_CARS.map(c => {
+          const drivers = byCar[c.id] || [];
+          const cur = drivers[0] || null, chosen = cur && (teamById(cur.id) || {}).car === c.id;
+          return `<div class="car-pick-card ${cur ? 'taken' : ''}">
+            <div class="car-pick-img">${carHtml(c, 0)}</div>
+            <div class="car-pick-name"><span class="rc-dot" style="background:${c.color}"></span>${esc(c.name)}</div>
+            <div class="field"><label for="car-${c.id}">${esc(t('Team'))}</label>
+              <select id="car-${c.id}" data-fixed onchange="setCarTeam('${c.id}', this.value)" ${busy ? 'disabled' : ''}>
+                <option value="" ${cur ? '' : 'selected'}>${esc(t('No team'))}</option>
+                ${raceTeams().map(tm => `<option value="${esc(tm.id)}" ${cur && cur.id === tm.id ? 'selected' : ''}>${esc(tm.name)}</option>`).join('')}
+              </select></div>
+            ${cur && !chosen ? `<p class="hint">${esc(t('Given automatically'))}</p>` : ''}
+          </div>`;
+        }).join('');
+      })()}</div>
     </section>`;
 }
 

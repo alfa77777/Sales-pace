@@ -476,10 +476,13 @@ table.ladder td b.up{ font-size: 15px; }
   .td-head span:nth-child(3), .td-bar{ display: none; }
 }
 
-/* Settings → Teams: race car per team */
-.sub-head{ margin: 20px 0 10px; font-size: 14px; font-weight: 650; }
-.car-pick{ display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
-.car-pick-row{ display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
-.car-pick-row .field{ margin: 0; min-width: 0; }
-.car-pick-row select{ width: 100%; }
-.car-pick-img{ padding: 6px 4px; border-radius: 8px; background: #23272e; }
+/* Settings → Teams: which team drives each car */
+.sub-head{ margin: 20px 0 6px; font-size: 14px; font-weight: 650; }
+.car-pick{ display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin-top: 10px; }
+.car-pick-card{ display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.car-pick-card:not(.taken){ opacity: .75; }
+.car-pick-card .field{ margin: 0; }
+.car-pick-card select{ width: 100%; }
+.car-pick-card .hint{ margin: -4px 0 0; }
+.car-pick-name{ display: flex; align-items: center; gap: 8px; font-weight: 650; }
+.car-pick-img{ padding: 10px 16px 8px; border-radius: 8px; background: #23272e; }

@@ -71,7 +71,7 @@ const ADMIN_ACTIONS = {
   setPlan: true, savePayConfig: true, setLeader: true, syncRnp: true, setRaceGoal: true,
   addSeller: true, updateSeller: true, deactivateSeller: true, reactivateSeller: true, renameSeller: true, deleteSeller: true, setSellerCredentials: true,
   addStandard: true, updateStandard: true, deleteStandard: true,
-  addTeam: true, renameTeam: true, deleteTeam: true, setTeamCar: true,
+  addTeam: true, renameTeam: true, deleteTeam: true, setTeamCars: true,
 };
 
 /* Client classes recorded on every sale. */
@@ -1755,19 +1755,28 @@ const ACTIONS = {
     logAudit_('teamRenamed', 'Team', name, team.name, name, actor_(session));
     return jsonOutput_({ ok: true });
   },
-  /* Admin: which race car the Today page draws for a team. '' = automatic. */
-  setTeamCar: function (body, session) {
-    const id = String(body.id || '');
-    const car = String(body.car || '').trim();
-    if (car && !/^[a-z0-9-]{1,40}$/.test(car)) return fail_('Unknown car.');
-    const team = readTeams_().filter(function (t) { return t.id === id; })[0];
-    if (!team) return fail_('Team not found.');
+  /* Admin: which race car each team drives on the Today page.
+     body.cars = { teamId: carId }; the app sends every team, so a swap is one save. */
+  setTeamCars: function (body, session) {
+    const cars = body.cars && typeof body.cars === 'object' ? body.cars : null;
+    if (!cars) return fail_('Unknown car.');
+    const teams = readTeams_();
+    const ids = Object.keys(cars);
+    for (let i = 0; i < ids.length; i++) {
+      if (!teams.some(function (t) { return t.id === ids[i]; })) return fail_('Team not found.');
+      if (!/^[a-z0-9-]{0,40}$/.test(String(cars[ids[i]] || ''))) return fail_('Unknown car.');
+    }
     const sh = ensureTeamsSheet_();
-    const row = findRow_(sh, 1, id);
-    if (row === -1) {
-      const r = sh.getRange(sh.getLastRow() + 1, 1, 1, 3); r.setNumberFormat('@'); r.setValues([[id, team.name, car]]);
-    } else sh.getRange(row, 3).setNumberFormat('@').setValue(car);
-    logAudit_('teamCarChanged', 'Team', team.name, team.car || 'auto', car || 'auto', actor_(session));
+    teams.forEach(function (t) {
+      if (!Object.prototype.hasOwnProperty.call(cars, t.id)) return;
+      const want = String(cars[t.id] || '');
+      if (want === t.car) return;
+      const row = findRow_(sh, 1, t.id);
+      if (row === -1) {
+        const r = sh.getRange(sh.getLastRow() + 1, 1, 1, 3); r.setNumberFormat('@'); r.setValues([[t.id, t.name, want]]);
+      } else sh.getRange(row, 3).setNumberFormat('@').setValue(want);
+      logAudit_('teamCarChanged', 'Team', t.name, t.car || 'auto', want || 'auto', actor_(session));
+    });
     return jsonOutput_({ ok: true });
   },
   deleteTeam: function (body, session) {
