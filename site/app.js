@@ -3050,9 +3050,16 @@ async function copyRaceText(){
    (Settings → Teams); a team that sells more than that moves the finish line to
    its own amount, so the leader sits on the line and everyone else behind it.
    A team with no sales today sits on the start line with smoke under the hood. */
-const RACE_COLORS = ['#3b82f6', '#ef4444', '#f59e0b', '#10b981', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
+const RACE_CARS = [
+  { id: 'porsche', color: '#1f8bf2', ratio: 3.329, wheels: [[23.65, 73.31, 16.34], [79.0, 74.05, 16.03]] },
+  { id: 'lambo', color: '#f5c400', ratio: 3.857, wheels: [[20.07, 69.54, 16.25], [76.64, 72.67, 14.56]] },
+  { id: 'ferrari', color: '#e3241b', ratio: 3.632, wheels: [[18.29, 68.33, 17.91], [76.83, 69.06, 17.51]] },
+  { id: 'mclaren', color: '#f7891e', ratio: 3.618, wheels: [[19.18, 70.91, 16.5], [77.25, 72.45, 15.54]] },
+  { id: 'aston', color: '#1f7a50', ratio: 4.078, wheels: [[20.87, 67.47, 16.27], [79.53, 68.85, 15.64]] }
+];
 let raceSeen = {}, raceSeenRoute = null;
-function raceColor(id){ const i = teamsList().findIndex(x => x.id === id); return RACE_COLORS[(i < 0 ? 0 : i) % RACE_COLORS.length]; }
+function raceCar(id){ const i = teamsList().findIndex(x => x.id === id); return RACE_CARS[(i < 0 ? 0 : i) % RACE_CARS.length]; }
+function raceColor(id){ return raceCar(id).color; }
 /* What the admin typed, or 0 = automatic. */
 function raceGoalSet(){ return Number(cfgFor(currentMonthKey()).raceGoal) || 0; }
 /* Automatic finish line: the biggest team's daily share of its monthly plan. */
@@ -3080,13 +3087,13 @@ function todayTeamRows(day){
   ranked.forEach((r, i) => { r.place = r.sold > 0 ? i + 1 : 0; });
   return rows;
 }
-const CAR_SVG = `<svg class="car-svg" viewBox="0 0 72 30" aria-hidden="true">
-  <path class="car-body" d="M3 21c0-4 2-6 6-7l9-2 8-6c2-1.5 4-2 6-2h14c3 0 5 1 7 3l6 6 6 1c3 .5 5 2.5 5 5v2c0 1.5-1 2.5-2.5 2.5H5.5C4 24.5 3 23 3 21z"/>
-  <path class="car-glass" d="M29 7h7v6H21l5-4c1-1 2-2 3-2zm10 0h8c2 0 3 .5 4.5 2l4 4H39z"/>
-  <rect class="car-light" x="66" y="15" width="4" height="3" rx="1"/>
-  <g transform="translate(17 24)"><g class="wheel"><circle r="5.5"/><path d="M0-5.5V5.5M-5.5 0H5.5"/></g></g>
-  <g transform="translate(55 24)"><g class="wheel"><circle r="5.5"/><path d="M0-5.5V5.5M-5.5 0H5.5"/></g></g>
-</svg>`;
+/* A team car: body picture + two wheel pictures that spin on top of it. */
+function carHtml(car, spin){
+  return `<div class="car-img" style="aspect-ratio:${car.ratio}">
+    <img class="car-body" src="cars/${car.id}.webp" alt="" draggable="false">
+    ${car.wheels.map((w, i) => `<img class="car-wheel" src="cars/${car.id}-w${i}.webp" alt="" draggable="false" style="left:${w[0]}%;top:${w[1]}%;width:${w[2]}%${spin ? `;animation-duration:${spin.toFixed(3)}s` : ''}">`).join('')}
+  </div>`;
+}
 function viewToday(){
   const day = todayStr();
   if (raceSeenRoute !== route){ raceSeen = {}; raceSeenRoute = route; }
@@ -3104,7 +3111,7 @@ function viewToday(){
   const leader = rows.filter(r => r.place === 1)[0] || null;
 
   const mark = (p, cls, label) => `<span class="rc-mark ${cls || ''}" style="--p:${p.toFixed(4)}">${label ? `<i>${label}</i>` : ''}</span>`;
-  const scale = `<div class="rc-scale">${mark(0, 'start', esc(t('Start')))}${ticks.map(v => mark(pos(v), 1 - pos(v) < 0.26 || (stretched && Math.abs(pos(v) - pos(goal)) < 0.12) ? 'near' : '', esc(fmtShort(v)))).join('')}${stretched ? mark(pos(goal), 'goal', esc(t('Target {n}', { n: fmtShort(goal) }))) : ''}${mark(1, 'finish', esc(fmtShort(finish)))}</div>`;
+  const scale = `<div class="rc-scale">${mark(0, 'start', esc(t('Start')))}${ticks.map((v, k) => mark(pos(v), (ticks.length >= 3 && k % 2 === 0 ? 'odd ' : '') + (1 - pos(v) < 0.26 || (stretched && Math.abs(pos(v) - pos(goal)) < 0.12) ? 'near' : ''), esc(fmtShort(v)))).join('')}${stretched ? mark(pos(goal), 'goal', esc(t('Target {n}', { n: fmtShort(goal) }))) : ''}${mark(1, 'finish', esc(fmtShort(finish)))}</div>`;
   const lines = ticks.map(v => `<span class="rc-line" style="--p:${pos(v).toFixed(4)}"></span>`).join('') + (stretched ? `<span class="rc-line goal" style="--p:${pos(goal).toFixed(4)}"></span>` : '');
 
   const lanes = rows.map(r => {
@@ -3114,6 +3121,11 @@ function viewToday(){
     const moving = prev == null ? r.sold > 0 : prev !== r.sold;
     raceSeen[r.id] = r.sold;
     const smoke = r.sold <= 0;
+    // Speed: the leader drives at full speed, others in proportion to what they sold.
+    const car = raceCar(r.id), f = maxSold > 0 ? r.sold / maxSold : 0;
+    const roadPeriod = f > 0 ? Math.min(4, 0.24 / f) : 0;           // seconds per 40px of road
+    const wheelPx = (car.wheels[0][2] / 100) * 150;
+    const spin = f > 0 ? Math.PI * wheelPx / (40 / roadPeriod) : 0;  // wheel turn time that matches the road
     const tip = esc(tipRows(r.name, [
       [t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)],
       [t('Sellers who sold'), r.sellers + ' / ' + r.active],
@@ -3127,11 +3139,12 @@ function viewToday(){
           <span class="rc-name">${esc(r.name)}${mine === r.id ? ` <span class="pill">${esc(t('Your team'))}</span>` : ''}</span>
           <span class="rc-amt num">${smoke ? `<span class="muted">${esc(t('No sales yet'))}</span>` : `${fmtShort(r.sold)} <small>· ${r.count}</small>`}</span>
         </div>
-        <div class="rc-road">${lines}
-          <div class="rc-car ${moving ? 'drive' : ''}" style="--p:${p.toFixed(4)};--from:${anim.toFixed(4)};--c:${raceColor(r.id)}">
+        <div class="rc-road">
+          <div class="rc-asphalt"${roadPeriod ? ` style="--rd:${roadPeriod.toFixed(3)}s"` : ''}><i class="dash"></i><i class="streak"></i></div>${lines}
+          <div class="rc-car ${moving ? 'drive' : ''}" style="--p:${p.toFixed(4)};--from:${anim.toFixed(4)};--c:${car.color}">
             ${smoke ? '<span class="puff"></span><span class="puff"></span><span class="puff"></span><span class="puff"></span><span class="puff"></span>' : '<span class="trail"></span>'}
             ${r.place === 1 ? `<span class="rc-crown">${icon('crown')}</span>` : ''}
-            ${CAR_SVG}
+            ${carHtml(car, spin)}
           </div>
         </div>
       </div>`;
