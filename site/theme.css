@@ -385,7 +385,6 @@ table.ladder td b.up{ font-size: 15px; }
 .rc-scale .rc-mark i{ font-style: normal; display: inline-block; padding: 3px 6px; border-radius: 6px; background: var(--surface-2); }
 .rc-scale .rc-mark.finish{ transform: translateX(-100%); }
 .rc-scale .rc-mark.finish i{ background: var(--ink); color: var(--bg); font-weight: 700; }
-.rc-scale .rc-mark.goal i{ background: var(--warn-bg); color: var(--warn); }
 .rc-scale .rc-mark.start{ transform: translateX(-60%); }
 .rc-info{ display: grid; grid-template-columns: 22px 10px 1fr auto; align-items: center; gap: 8px; min-width: 0; }
 .rc-place{ font-weight: 700; color: var(--ink-faint); text-align: center; }
@@ -412,7 +411,6 @@ table.ladder td b.up{ font-size: 15px; }
 @keyframes rc-road{ to{ transform: translateX(-40px); } }
 @keyframes rc-road2{ to{ transform: translateX(-240px); } }
 .rc-line{ position: absolute; top: 4px; bottom: 4px; left: calc(var(--car) + (100% - var(--car)) * var(--p)); width: 1px; background: rgba(255,255,255,.16); }
-.rc-line.goal{ width: 0; border-left: 2px dashed var(--warn); background: none; opacity: .9; }
 .rc-lane.mine .rc-road{ box-shadow: inset 0 0 0 2px var(--acc); }
 .rc-lane:hover .rc-road{ box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
 
@@ -477,3 +475,11 @@ table.ladder td b.up{ font-size: 15px; }
   .td-head, .td-row{ grid-template-columns: 26px minmax(0, 1fr) 34px 96px; gap: 8px; }
   .td-head span:nth-child(3), .td-bar{ display: none; }
 }
+
+/* Settings → Teams: race car per team */
+.sub-head{ margin: 20px 0 10px; font-size: 14px; font-weight: 650; }
+.car-pick{ display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.car-pick-row{ display: grid; grid-template-columns: 120px 1fr; gap: 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.car-pick-row .field{ margin: 0; min-width: 0; }
+.car-pick-row select{ width: 100%; }
+.car-pick-img{ padding: 6px 4px; border-radius: 8px; background: #23272e; }

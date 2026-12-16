@@ -610,7 +610,7 @@ function applyData(d){
   data.payConfigs = (d.payConfigs || []).slice().sort((a, b) => (a.month < b.month ? -1 : a.month > b.month ? 1 : 0));
   data.payBase = d.payBase || null;
   data.teamPlans = d.teamPlans && typeof d.teamPlans === 'object' ? d.teamPlans : {};
-  data.teams = Array.isArray(d.teams) ? d.teams.map(x => ({ id: String(x.id), name: String(x.name || '') })) : [];
+  data.teams = Array.isArray(d.teams) ? d.teams.map(x => ({ id: String(x.id), name: String(x.name || ''), car: /^[a-z0-9-]{1,40}$/.test(String(x.car || '')) ? String(x.car) : '' })) : [];
   activityIndex = new Map();
   data.activity.forEach(a => activityIndex.set(a.date + '\u0001' + a.seller + '\u0001' + a.standard, a));
   data.calls = (d.calls || []).map(c => ({ date: String(c.date), seller: String(c.seller), minutes: Number(c.minutes) || 0, count: Number(c.count) || 0 }));
@@ -3051,14 +3051,20 @@ async function copyRaceText(){
    its own amount, so the leader sits on the line and everyone else behind it.
    A team with no sales today sits on the start line with smoke under the hood. */
 const RACE_CARS = [
-  { id: 'porsche', color: '#1f8bf2', ratio: 3.329, wheels: [[23.65, 73.31, 16.34], [79.0, 74.05, 16.03]] },
-  { id: 'lambo', color: '#f5c400', ratio: 3.857, wheels: [[20.07, 69.54, 16.25], [76.64, 72.67, 14.56]] },
-  { id: 'ferrari', color: '#e3241b', ratio: 3.632, wheels: [[18.29, 68.33, 17.91], [76.83, 69.06, 17.51]] },
-  { id: 'mclaren', color: '#f7891e', ratio: 3.618, wheels: [[19.18, 70.91, 16.5], [77.25, 72.45, 15.54]] },
-  { id: 'aston', color: '#1f7a50', ratio: 4.078, wheels: [[20.87, 67.47, 16.27], [79.53, 68.85, 15.64]] }
+  { id: 'porsche', name: 'Porsche 911 GT3 RS', color: '#1f8bf2', ratio: 3.329, wheels: [[23.65, 73.31, 16.34], [79.0, 74.05, 16.03]] },
+  { id: 'lambo', name: 'Lamborghini Revuelto', color: '#f5c400', ratio: 3.857, wheels: [[20.07, 69.54, 16.25], [76.64, 72.67, 14.56]] },
+  { id: 'ferrari', name: 'Ferrari SF90', color: '#e3241b', ratio: 3.632, wheels: [[18.29, 68.33, 17.91], [76.83, 69.06, 17.51]] },
+  { id: 'mclaren', name: 'McLaren 765LT', color: '#f7891e', ratio: 3.618, wheels: [[19.18, 70.91, 16.5], [77.25, 72.45, 15.54]] },
+  { id: 'aston', name: 'Aston Martin Valkyrie', color: '#1f7a50', ratio: 4.078, wheels: [[20.87, 67.47, 16.27], [79.53, 68.85, 15.64]] }
 ];
 let raceSeen = {}, raceSeenRoute = null;
-function raceCar(id){ const i = teamsList().findIndex(x => x.id === id); return RACE_CARS[(i < 0 ? 0 : i) % RACE_CARS.length]; }
+/* The car the admin picked for the team, or one by team order. */
+function raceCar(id){
+  const tm = teamById(id), picked = tm && tm.car ? RACE_CARS.find(c => c.id === tm.car) : null;
+  if (picked) return picked;
+  const i = teamsList().findIndex(x => x.id === id);
+  return RACE_CARS[(i < 0 ? 0 : i) % RACE_CARS.length];
+}
 function raceColor(id){ return raceCar(id).color; }
 /* What the admin typed, or 0 = automatic. */
 function raceGoalSet(){ return Number(cfgFor(currentMonthKey()).raceGoal) || 0; }
@@ -3111,8 +3117,8 @@ function viewToday(){
   const leader = rows.filter(r => r.place === 1)[0] || null;
 
   const mark = (p, cls, label) => `<span class="rc-mark ${cls || ''}" style="--p:${p.toFixed(4)}">${label ? `<i>${label}</i>` : ''}</span>`;
-  const scale = `<div class="rc-scale">${mark(0, 'start', esc(t('Start')))}${ticks.map((v, k) => mark(pos(v), (ticks.length >= 3 && k % 2 === 0 ? 'odd ' : '') + (1 - pos(v) < 0.26 || (stretched && Math.abs(pos(v) - pos(goal)) < 0.12) ? 'near' : ''), esc(fmtShort(v)))).join('')}${stretched ? mark(pos(goal), 'goal', esc(t('Target {n}', { n: fmtShort(goal) }))) : ''}${mark(1, 'finish', esc(fmtShort(finish)))}</div>`;
-  const lines = ticks.map(v => `<span class="rc-line" style="--p:${pos(v).toFixed(4)}"></span>`).join('') + (stretched ? `<span class="rc-line goal" style="--p:${pos(goal).toFixed(4)}"></span>` : '');
+  const scale = `<div class="rc-scale">${mark(0, 'start', esc(t('Start')))}${ticks.map((v, k) => mark(pos(v), (ticks.length >= 3 && k % 2 === 0 ? 'odd ' : '') + (1 - pos(v) < 0.26 ? 'near' : ''), esc(fmtShort(v)))).join('')}${mark(1, 'finish', esc(fmtShort(finish)))}</div>`;
+  const lines = ticks.map(v => `<span class="rc-line" style="--p:${pos(v).toFixed(4)}"></span>`).join('') ;
 
   const lanes = rows.map(r => {
     const p = pos(r.sold);
@@ -3191,6 +3197,9 @@ function viewToday(){
   const sub = `${esc(dayLabel(day))} · ${esc(t('{n} sold', { n: fmtShort(totalSold) }))} · ${esc(cnt(totalCount, '{n} sale', '{n} sales'))}`;
   return pageHead(esc(t('Live')), esc(t('Today')), sub, '') + race + ranking;
 }
+async function setTeamCar(id, car){
+  await runAction({ action: 'setTeamCar', id, car }, car ? t('{team} now drives the {car}.', { team: teamName(id), car: (RACE_CARS.find(c => c.id === car) || {}).name || car }) : t('{team} car is automatic again.', { team: teamName(id) }), { pendingKey: 'car-' + id });
+}
 async function saveRaceGoal(){
   const raw = val('race-goal').trim();
   const amount = raw === '' ? 0 : numIn('race-goal');
@@ -3201,7 +3210,7 @@ function raceGoalCard(){
   const set = raceGoalSet();
   return `
     <section class="card" aria-label="${esc(t('Today’s race'))}">
-      ${cardHead('flag', esc(t('Today’s race · finish line')))}
+      ${cardHead('flag', esc(t('Today’s race')))}
       <p>${esc(t('How much a team should sell in one day. The Today page draws the road up to this amount; if a team sells more, its amount becomes the finish line.'))}</p>
       ${errorHtml('race')}
       <div class="inline-form">
@@ -3209,6 +3218,17 @@ function raceGoalCard(){
         <button type="button" class="btn" onclick="saveRaceGoal()" ${busy ? 'disabled' : ''}>${esc(pendingKey === 'race' ? t('Saving…') : t('Save'))}</button>
       </div>
       <p class="hint">${esc(t('Empty = automatic (the biggest team plan ÷ days in the month).'))}</p>
+      <h3 class="sub-head">${esc(t('Team cars'))}</h3>
+      <div class="car-pick">${raceTeams().map(tm => {
+        const car = raceCar(tm.id), picked = (teamById(tm.id) || {}).car || '', own = picked && RACE_CARS.some(c => c.id === picked);
+        return `<div class="car-pick-row">
+          <div class="car-pick-img">${carHtml(car, 0)}</div>
+          <div class="field"><label for="car-${esc(tm.id)}">${esc(tm.name)}</label>
+            <select id="car-${esc(tm.id)}" data-fixed onchange="setTeamCar(${esc(jsArg(tm.id))}, this.value)" ${busy ? 'disabled' : ''}>
+              <option value="" ${own ? '' : 'selected'}>${esc(t('Automatic'))}</option>
+              ${RACE_CARS.map(c => `<option value="${c.id}" ${own && picked === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+            </select></div>
+        </div>`; }).join('')}</div>
     </section>`;
 }
 
@@ -3812,7 +3832,7 @@ function standardsCard(){
 const AUDIT_LABELS = {
   saleCreated: 'Sale added', saleEdited: 'Sale edited', saleDeleted: 'Sale deleted',
   sellerCreated: 'Seller added', sellerEdited: 'Category / plan changed', sellerRenamed: 'Seller renamed', sellerDeleted: 'Seller removed',
-  sellerLoginSet: 'Login set', sellerStartChanged: 'Start date changed', sellerDeactivated: 'Seller deactivated', sellerReactivated: 'Seller reactivated', sellerRestChanged: 'Rest day changed', sellerTeamChanged: 'Team changed', teamCreated: 'Team added', teamRenamed: 'Team renamed', teamDeleted: 'Team removed', sellerLoginRemoved: 'Login removed', planChanged: 'Team plan changed', payPlanChanged: 'Pay rules changed', raceGoalChanged: 'Race finish line changed',
+  sellerLoginSet: 'Login set', sellerStartChanged: 'Start date changed', sellerDeactivated: 'Seller deactivated', sellerReactivated: 'Seller reactivated', sellerRestChanged: 'Rest day changed', sellerTeamChanged: 'Team changed', teamCreated: 'Team added', teamRenamed: 'Team renamed', teamDeleted: 'Team removed', sellerLoginRemoved: 'Login removed', planChanged: 'Team plan changed', payPlanChanged: 'Pay rules changed', raceGoalChanged: 'Race finish line changed', teamCarChanged: 'Race car changed',
   standardCreated: 'Standard added', standardEdited: 'Standard edited', standardDeleted: 'Standard removed',
   activityLogged: 'Standards logged', rnpSync: 'Synced from RNP', sellerRoleChanged: 'Role changed', passwordChanged: 'Password changed', adminSetup: 'Admin created',
 };

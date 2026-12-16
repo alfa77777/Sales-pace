@@ -71,7 +71,7 @@ const ADMIN_ACTIONS = {
   setPlan: true, savePayConfig: true, setLeader: true, syncRnp: true, setRaceGoal: true,
   addSeller: true, updateSeller: true, deactivateSeller: true, reactivateSeller: true, renameSeller: true, deleteSeller: true, setSellerCredentials: true,
   addStandard: true, updateStandard: true, deleteStandard: true,
-  addTeam: true, renameTeam: true, deleteTeam: true,
+  addTeam: true, renameTeam: true, deleteTeam: true, setTeamCar: true,
 };
 
 /* Client classes recorded on every sale. */
@@ -149,10 +149,11 @@ function ensureSellersSheet_()   {
   // ErpName: this seller's full name in the ERP when it differs from Name (for "Sync from RNP").
   return ensureHeader_(sh, 12, 'ErpName');
 }
-/* Teams tab: Id, Name. The first team (Id 1) always exists; it holds everyone
-   who was on the team before teams were added. */
+/* Teams tab: Id, Name, Car. The first team (Id 1) always exists; it holds everyone
+   who was on the team before teams were added. Car = the race car picture the
+   Today page draws for the team (empty = picked by team order). */
 function ensureTeamsSheet_() {
-  const sh = ensureSheet_('Teams', ['Id', 'Name']);
+  const sh = ensureHeader_(ensureSheet_('Teams', ['Id', 'Name', 'Car']), 3, 'Car');
   if (sh.getLastRow() < 2) {
     const r = sh.getRange(2, 1, 1, 2);
     r.setNumberFormat('@');
@@ -163,9 +164,9 @@ function ensureTeamsSheet_() {
 function readTeams_() {
   const sh = ensureTeamsSheet_();
   const out = [];
-  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
     const id = String(r[0] === '' || r[0] == null ? '' : r[0]).replace(/\.0+$/, '').trim();
-    if (id) out.push({ id: id, name: String(r[1] || '').trim() || ('Team ' + id) });
+    if (id) out.push({ id: id, name: String(r[1] || '').trim() || ('Team ' + id), car: String(r[2] || '').trim() });
   });
   if (!out.some(function (t) { return t.id === DEFAULT_TEAM; })) out.unshift({ id: DEFAULT_TEAM, name: 'Team 1' });
   return out;
@@ -1752,6 +1753,21 @@ const ACTIONS = {
       const r = sh.getRange(sh.getLastRow() + 1, 1, 1, 2); r.setNumberFormat('@'); r.setValues([[id, name]]);
     } else sh.getRange(row, 2).setValue(name);
     logAudit_('teamRenamed', 'Team', name, team.name, name, actor_(session));
+    return jsonOutput_({ ok: true });
+  },
+  /* Admin: which race car the Today page draws for a team. '' = automatic. */
+  setTeamCar: function (body, session) {
+    const id = String(body.id || '');
+    const car = String(body.car || '').trim();
+    if (car && !/^[a-z0-9-]{1,40}$/.test(car)) return fail_('Unknown car.');
+    const team = readTeams_().filter(function (t) { return t.id === id; })[0];
+    if (!team) return fail_('Team not found.');
+    const sh = ensureTeamsSheet_();
+    const row = findRow_(sh, 1, id);
+    if (row === -1) {
+      const r = sh.getRange(sh.getLastRow() + 1, 1, 1, 3); r.setNumberFormat('@'); r.setValues([[id, team.name, car]]);
+    } else sh.getRange(row, 3).setNumberFormat('@').setValue(car);
+    logAudit_('teamCarChanged', 'Team', team.name, team.car || 'auto', car || 'auto', actor_(session));
     return jsonOutput_({ ok: true });
   },
   deleteTeam: function (body, session) {
