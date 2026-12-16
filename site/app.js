@@ -430,28 +430,34 @@ function tierRange(tiers, i){
   const step = Number.isInteger(from) && Number.isInteger(next.from) ? 1 : 0.1;
   return `${pctText(from).replace('%', '')}–${pctText(next.from - step)}`;
 }
-/* Overall pay across one tier: at its first % (lo) and just before the next tier (hi).
-   The tier's % applies to ALL month sales, so pay jumps at each boundary. */
+/* Overall pay across one tier: at its first % (lo) and at its last whole %
+   (hi, e.g. 59% for a 40–59% tier). The tier's % applies to ALL month sales,
+   so pay jumps when the next tier starts. */
+function tierStep(tiers, i){ const n = tiers[i + 1]; return n && Number.isInteger(n.from) && Number.isInteger(tiers[i].from) ? 1 : 0.1; }
 function tierPayBand(tiers, i, plan, kind){
   const tr = tiers[i], next = tiers[i + 1];
   const fixed = Number(kind === 'leader' ? tr.bonus : tr.fix) || 0;
   const pct = Number(tr.pct) || 0;
-  const loSold = plan * (Number(tr.from) || 0) / 100;
-  const hiSold = next ? plan * (Number(next.from) || 0) / 100 : null;
-  return { fixed, pct, loSold, hiSold, lo: fixed + loSold * pct / 100, hi: hiSold == null ? null : fixed + hiSold * pct / 100 };
+  const loPct = Number(tr.from) || 0;
+  const hiPct = next ? (Number(next.from) || 0) - tierStep(tiers, i) : null;
+  const at = (p) => fixed + plan * p / 100 * pct / 100;
+  return { fixed, pct, loPct, hiPct, loSold: plan * loPct / 100, lo: at(loPct), hi: hiPct == null ? null : at(hiPct) };
 }
-/* Two extra ladder cells: overall pay in the tier, and how it compares with pay now. */
+/* Ladder cells: overall pay in the tier, and the extra pay for reaching it
+   (pay at its first % minus pay at the last % of the tier below, e.g. 60% − 59%). */
 function tierPayCells(tiers, i, plan, kind, cur, curIndex){
   const b = tierPayBand(tiers, i, plan, kind);
+  const prev = i > 0 ? tierPayBand(tiers, i - 1, plan, kind) : null;
+  const extra = prev ? b.lo - prev.hi : null;
   const fixWord = kind === 'leader' ? t('Bonus') : t('Fixed');
-  const rows = [[t('{p} of plan = sales {s}', { p: pctText(tiers[i].from), s: fmt(b.loSold) }), ''], [fixWord, fmt(b.fixed)], [t('{pct} of sales', { pct: pctText(b.pct) }), fmt(b.loSold * b.pct / 100)], [t('Overall pay'), fmt(b.lo)]];
-  if (b.hi != null) rows.push([t('Just before {p}', { p: pctText(tiers[i + 1].from) }), '≈ ' + fmt(b.hi)]);
+  const rows = [[t('{p} of plan = sales {s}', { p: pctText(b.loPct), s: fmt(b.loSold) }), ''], [fixWord, fmt(b.fixed)], [t('{pct} of sales', { pct: pctText(b.pct) }), fmt(b.loSold * b.pct / 100)], [t('Overall pay'), fmt(b.lo)]];
+  if (prev) rows.push([t('Pay at {p}', { p: pctText(prev.hiPct) }), fmt(prev.hi)], [t('Extra for reaching {p}', { p: pctText(b.loPct) }), '+' + fmt(extra)]);
   if (i > curIndex) rows.push([t('More than now'), '+' + fmt(b.lo - cur)]);
   const tip = esc(tipRows(t('Tier {r}', { r: tierRange(tiers, i) }), rows));
   const band = `${fmtShort(b.lo)}${b.hi == null ? '+' : `<small class="sub">${esc(t('up to {n}', { n: fmtShort(b.hi) }))}</small>`}`;
-  const diff = i > curIndex ? `<span class="up">+${fmtShort(b.lo - cur)}</span>` : (i === curIndex ? `<span class="muted">${esc(t('now'))}</span>` : '<span class="muted">—</span>');
-  const diffPhone = i > curIndex ? `<small class="sub up ladder-phone">+${fmtShort(b.lo - cur)}</small>` : '';
-  return { tip, cells: `<td class="num">${band}${diffPhone}</td><td class="num ladder-wide">${diff}</td>` };
+  const vsNow = i > curIndex ? `<small class="sub vsnow">${esc(t('+{n} vs now', { n: fmtShort(b.lo - cur) }))}</small>` : '';
+  const big = prev ? `<b class="up">+${fmtShort(extra)}</b>` : '<span class="muted">—</span>';
+  return { tip, cells: `<td class="num">${band}</td><td class="num">${big}${vsNow}</td>` };
 }
 
 /* ---------- icons ---------- */
@@ -493,6 +499,7 @@ const ICONS = {
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
   chevL: '<path d="m15 18-6-6 6-6"/>',
   chevR: '<path d="m9 18 6-6-6-6"/>',
+  flag: '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
   pie: '<path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/>',
 };
 function icon(name){
@@ -740,6 +747,7 @@ const ROUTES = {
   seller:      { access: 'manager', icon: 'user',     label: 'Seller workspace' },
   compliance:  { access: 'manager', icon: 'check',    label: 'Compliance' },
   rnp:         { access: 'manager', icon: 'table',    label: 'RNP' },
+  today:       { access: 'user',   icon: 'flag',     label: 'Today' },
   race:        { access: 'admin',   icon: 'crown',    label: 'Team race' },
   weekly:      { access: 'admin',   icon: 'pie',      label: 'Weekly report' },
   settings:    { access: 'user',   icon: 'settings', label: 'Settings' },
@@ -825,9 +833,9 @@ function toggleSidebar(force){
 
 function navItemsFor(){
   if (!session) return [];
-  if (isLeader()) return ['mysales', 'dashboard', 'leaderboard', 'myentries', 'standards', 'team', 'entries', 'salaries', 'compliance', 'rnp', 'settings'];
-  if (session.role === 'seller') return ['mysales', 'dashboard', 'leaderboard', 'myentries', 'standards', 'settings'];
-  return ['dashboard', 'leaderboard', 'race', 'weekly', 'entries', 'team', 'salaries', 'compliance', 'rnp', 'settings'];
+  if (isLeader()) return ['mysales', 'today', 'dashboard', 'leaderboard', 'myentries', 'standards', 'team', 'entries', 'salaries', 'compliance', 'rnp', 'settings'];
+  if (session.role === 'seller') return ['mysales', 'today', 'dashboard', 'leaderboard', 'myentries', 'standards', 'settings'];
+  return ['dashboard', 'today', 'leaderboard', 'race', 'weekly', 'entries', 'team', 'salaries', 'compliance', 'rnp', 'settings'];
 }
 function navLabel(r){ return r === 'dashboard' && isSeller() ? 'Team dashboard' : ROUTES[r].label; }
 function shortLabel(r){
@@ -1109,7 +1117,7 @@ function renderBottomNav(){
   let items;
   if (!session) return '';
   else if (isLeader()) items = ['mysales', 'team', 'add', 'entries', 'more'];
-  else if (isSeller()) items = ['mysales', 'dashboard', 'add', 'myentries', 'more'];
+  else if (isSeller()) items = ['mysales', 'today', 'add', 'myentries', 'more'];
   else items = ['dashboard', 'salaries', 'add', 'entries', 'more'];
   return `<nav class="bottom-nav" aria-label="${esc(t('Quick navigation'))}">${items.map(it => {
     if (it === 'more') return `<button type="button" class="bottom-item ${sidebarOpen ? 'active' : ''}" onclick="toggleSidebar()" aria-expanded="${sidebarOpen}">${icon('more')}<span>${esc(t('More'))}</span></button>`;
@@ -1144,6 +1152,7 @@ function renderView(){
     case 'seller':      body = viewWorkspace(); break;
     case 'compliance':  body = viewCompliance(); break;
     case 'rnp':         body = viewRnp(); break;
+    case 'today':       body = viewToday(); break;
     case 'race':        body = viewRace(); break;
     case 'weekly':      body = viewWeekly(); break;
     case 'settings':    body = viewSettings(); break;
@@ -1705,8 +1714,8 @@ function renderLeaderCard(m, team){
     const pc = tierPayCells(tiers, i, lp.plan, 'leader', lp.total, lp.index);
     return `
     <tr class="${i === lp.index ? 'is-me' : ''}" data-tip="${pc.tip}">
-      <td>${esc(tierRange(tiers, i))}</td>
-      <td class="num">${pctText(tr.pct)}${tr.bonus ? `<small class="sub">+ ${fmt(tr.bonus)}</small>` : ''}</td>
+      <td>${esc(tierRange(tiers, i))}<small class="sub ladder-phone num">${pctText(tr.pct)}${tr.bonus ? ' + ' + fmt(tr.bonus) : ''}</small></td>
+      <td class="num ladder-wide">${pctText(tr.pct)}${tr.bonus ? `<small class="sub">+ ${fmt(tr.bonus)}</small>` : ''}</td>
       ${pc.cells}
     </tr>`; }).join('');
   return `
@@ -1718,7 +1727,7 @@ function renderLeaderCard(m, team){
       <div class="kicker" style="margin-top:6px">${esc(t('Team sold {p} of the leader plan ({plan})', { p: pctText(lp.pct), plan: fmtShort(lp.plan) }))}</div>
       ${!past && lp.next ? `<div class="next-tier">${icon('target')}<span>${esc(t('{amount} more team sales to reach {p}: {pct} of all sales{bonus}.', { amount: money(lp.toNext), p: pctText(lp.next.from), pct: pctText(lp.next.pct), bonus: lp.next.bonus ? ' + ' + t('bonus {b}', { b: fmt(lp.next.bonus) }) : '' }))}</span></div>` : ''}
       <div class="table-wrap free"><table class="ladder">
-        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col">${esc(t('% of all sales + bonus'))}</th><th scope="col">${esc(t('Overall pay'))}</th><th scope="col" class="ladder-wide">${esc(t('Change'))}</th></tr></thead>
+        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col" class="ladder-wide">${esc(t('% of all sales + bonus'))}</th><th scope="col">${esc(t('Overall pay'))}</th><th scope="col">${esc(t('Extra when reached'))}</th></tr></thead>
         <tbody>${ladder}</tbody>
       </table></div>
     </section>`;
@@ -1994,8 +2003,8 @@ function renderPayCard(name, m, stats, asAdmin){
     const pc = tierPayCells(info.tiers, i, info.plan, 'seller', pay.total, pay.index);
     return `
     <tr class="${i === pay.index ? 'is-me' : ''}" data-tip="${pc.tip}">
-      <td>${esc(tierRange(info.tiers, i))}${i === pay.index ? ` <span class="pill role-seller">${esc(past ? t('Reached') : t('You are here'))}</span>` : ''}</td>
-      <td class="num">${fmt(tr.fix)}<small class="sub">+ ${pctText(tr.pct)}</small></td>
+      <td>${esc(tierRange(info.tiers, i))}${i === pay.index ? ` <span class="pill role-seller">${esc(past ? t('Reached') : t('You are here'))}</span>` : ''}<small class="sub ladder-phone num">${fmt(tr.fix)} + ${pctText(tr.pct)}</small></td>
+      <td class="num ladder-wide">${fmt(tr.fix)}<small class="sub">+ ${pctText(tr.pct)}</small></td>
       ${pc.cells}
     </tr>`; }).join('');
   const who = asAdmin ? name : null;
@@ -2016,7 +2025,7 @@ function renderPayCard(name, m, stats, asAdmin){
       </div>
       ${!past && pay.next ? `<div class="next-tier">${icon('target')}<span>${esc(t('Sell {amount} more to reach {p}: fixed {fix} and {pct} of sales. Pay at that point ≈ {total}.', { amount: money(pay.toNext), p: pctText(pay.next.from), fix: fmt(pay.next.fix), pct: pctText(pay.next.pct), total: fmtShort(pay.nextTotal) }))}</span></div>` : ''}
       <div class="table-wrap free"><table class="ladder">
-        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col">${esc(t('Fixed + % of sales'))}</th><th scope="col">${esc(t('Overall pay'))}</th><th scope="col" class="ladder-wide">${esc(t('Change'))}</th></tr></thead>
+        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col" class="ladder-wide">${esc(t('Fixed + % of sales'))}</th><th scope="col">${esc(t('Overall pay'))}</th><th scope="col">${esc(t('Extra when reached'))}</th></tr></thead>
         <tbody>${ladder}</tbody>
       </table></div>
       <p class="hint">${esc(t('{cat} · plan {plan}. The % of the tier you reach applies to all your sales in the month.', { cat: catLabel(info.cat), plan: fmt(info.plan) }))}${info.pf.prorated ? ' ' + esc(t('Plan prorated: {full} ÷ {m} days × {n} days worked. Fixed pay is not reduced.', { full: fmt(info.fullPlan), m: info.pf.dim, n: info.pf.days })) : ''}</p>
@@ -3036,6 +3045,160 @@ async function copyRaceText(){
   }
   showToast(t('Results copied. Paste them in the team chat.'));
 }
+/* ---------- Today: team car race + seller ranking for today ----------
+   Each team is a car on a road. The road ends at the finish line the admin sets
+   (Settings → Teams); a team that sells more than that moves the finish line to
+   its own amount, so the leader sits on the line and everyone else behind it.
+   A team with no sales today sits on the start line with smoke under the hood. */
+const RACE_COLORS = ['#3b82f6', '#ef4444', '#f59e0b', '#10b981', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
+let raceSeen = {}, raceSeenRoute = null;
+function raceColor(id){ const i = teamsList().findIndex(x => x.id === id); return RACE_COLORS[(i < 0 ? 0 : i) % RACE_COLORS.length]; }
+/* What the admin typed, or 0 = automatic. */
+function raceGoalSet(){ return Number(cfgFor(currentMonthKey()).raceGoal) || 0; }
+/* Automatic finish line: the biggest team's daily share of its monthly plan. */
+function raceGoalAuto(){
+  const m = currentMonthKey();
+  const dim = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
+  const daily = Math.max(0, ...raceTeams().map(x => teamPlanFor(m, x.id) / dim));
+  if (!daily) return 20e6;
+  const step = daily > 10e6 ? 5e6 : 1e6;
+  return Math.ceil(daily / step) * step;
+}
+function raceGoal(){ return raceGoalSet() || raceGoalAuto(); }
+function niceStep(max){
+  const raw = max / 6, p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const m = raw / p;
+  return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * p;
+}
+function todayTeamRows(day){
+  const rows = raceTeams().map(tm => {
+    const ents = teamEntries(tm.id).filter(e => e.date === day);
+    const sellers = new Set(ents.map(e => e.seller));
+    return { id: tm.id, name: tm.name, sold: sumAmounts(ents), count: ents.length, sellers: sellers.size, active: activeSellers(tm.id).filter(s => activeOn(s, day)).length };
+  });
+  const ranked = rows.slice().sort((a, b) => b.sold - a.sold || b.count - a.count);
+  ranked.forEach((r, i) => { r.place = r.sold > 0 ? i + 1 : 0; });
+  return rows;
+}
+const CAR_SVG = `<svg class="car-svg" viewBox="0 0 72 30" aria-hidden="true">
+  <path class="car-body" d="M3 21c0-4 2-6 6-7l9-2 8-6c2-1.5 4-2 6-2h14c3 0 5 1 7 3l6 6 6 1c3 .5 5 2.5 5 5v2c0 1.5-1 2.5-2.5 2.5H5.5C4 24.5 3 23 3 21z"/>
+  <path class="car-glass" d="M29 7h7v6H21l5-4c1-1 2-2 3-2zm10 0h8c2 0 3 .5 4.5 2l4 4H39z"/>
+  <rect class="car-light" x="66" y="15" width="4" height="3" rx="1"/>
+  <g transform="translate(17 24)"><g class="wheel"><circle r="5.5"/><path d="M0-5.5V5.5M-5.5 0H5.5"/></g></g>
+  <g transform="translate(55 24)"><g class="wheel"><circle r="5.5"/><path d="M0-5.5V5.5M-5.5 0H5.5"/></g></g>
+</svg>`;
+function viewToday(){
+  const day = todayStr();
+  if (raceSeenRoute !== route){ raceSeen = {}; raceSeenRoute = route; }
+  const rows = todayTeamRows(day);
+  const goal = raceGoal();
+  const maxSold = Math.max(0, ...rows.map(r => r.sold));
+  const finish = Math.max(goal, maxSold);
+  const stretched = maxSold > goal;
+  const step = niceStep(finish);
+  const ticks = [];
+  for (let v = step; v < finish * 0.97; v += step) ticks.push(v);
+  const pos = (v) => Math.max(0, Math.min(1, v / finish));
+  const mine = isSeller() && session ? teamOfName(session.name) : null;
+  const totalSold = rows.reduce((a, r) => a + r.sold, 0), totalCount = rows.reduce((a, r) => a + r.count, 0);
+  const leader = rows.filter(r => r.place === 1)[0] || null;
+
+  const mark = (p, cls, label) => `<span class="rc-mark ${cls || ''}" style="--p:${p.toFixed(4)}">${label ? `<i>${label}</i>` : ''}</span>`;
+  const scale = `<div class="rc-scale">${mark(0, 'start', esc(t('Start')))}${ticks.map(v => mark(pos(v), 1 - pos(v) < 0.26 || (stretched && Math.abs(pos(v) - pos(goal)) < 0.12) ? 'near' : '', esc(fmtShort(v)))).join('')}${stretched ? mark(pos(goal), 'goal', esc(t('Target {n}', { n: fmtShort(goal) }))) : ''}${mark(1, 'finish', esc(fmtShort(finish)))}</div>`;
+  const lines = ticks.map(v => `<span class="rc-line" style="--p:${pos(v).toFixed(4)}"></span>`).join('') + (stretched ? `<span class="rc-line goal" style="--p:${pos(goal).toFixed(4)}"></span>` : '');
+
+  const lanes = rows.map(r => {
+    const p = pos(r.sold);
+    const prev = raceSeen[r.id];
+    const anim = prev == null ? 0 : pos(prev);
+    const moving = prev == null ? r.sold > 0 : prev !== r.sold;
+    raceSeen[r.id] = r.sold;
+    const smoke = r.sold <= 0;
+    const tip = esc(tipRows(r.name, [
+      [t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)],
+      [t('Sellers who sold'), r.sellers + ' / ' + r.active],
+      [t('To the finish line'), r.sold >= finish ? '—' : fmt(finish - r.sold)],
+      [t('Behind leader'), leader && leader.id !== r.id ? fmt(leader.sold - r.sold) : '—']]));
+    return `
+      <div class="rc-lane ${smoke ? 'smoke' : ''} ${r.place === 1 ? 'lead' : ''} ${mine === r.id ? 'mine' : ''}" data-tip="${tip}">
+        <div class="rc-info">
+          <span class="rc-place num">${r.place || '–'}</span>
+          <span class="rc-dot" style="background:${raceColor(r.id)}"></span>
+          <span class="rc-name">${esc(r.name)}${mine === r.id ? ` <span class="pill">${esc(t('Your team'))}</span>` : ''}</span>
+          <span class="rc-amt num">${smoke ? `<span class="muted">${esc(t('No sales yet'))}</span>` : `${fmtShort(r.sold)} <small>· ${r.count}</small>`}</span>
+        </div>
+        <div class="rc-road">${lines}
+          <div class="rc-car ${moving ? 'drive' : ''}" style="--p:${p.toFixed(4)};--from:${anim.toFixed(4)};--c:${raceColor(r.id)}">
+            ${smoke ? '<span class="puff"></span><span class="puff"></span><span class="puff"></span><span class="puff"></span><span class="puff"></span>' : '<span class="trail"></span>'}
+            ${r.place === 1 ? `<span class="rc-crown">${icon('crown')}</span>` : ''}
+            ${CAR_SVG}
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+  const goalNote = stretched
+    ? t('{team} passed the {goal} target, so the finish line moved to its {n}.', { team: leader ? leader.name : '', goal: fmtShort(goal), n: fmtShort(finish) })
+    : t('Finish line: {n} in a day{auto}.', { n: fmtShort(goal), auto: raceGoalSet() ? '' : ' (' + t('automatic: biggest team plan ÷ days in month') + ')' });
+  const race = rows.length ? `
+    <section class="card today-race" aria-label="${esc(t('Today’s race'))}">
+      ${cardHead('flag', esc(t('Today’s race')), `<span class="pill ${stretched ? 'ok' : ''}">${icon('flag')}${esc(t('Finish {n}', { n: fmtShort(finish) }))}</span>`)}
+      <div class="rc">${scale}${lanes}</div>
+      <p class="hint">${esc(goalNote)} ${esc(t('Cars start together; the more a team sold, the faster it drives. Smoke = no sales yet today.'))}${isAdmin() ? ' ' + esc(t('Change the finish line in Settings → Teams.')) : ''}</p>
+    </section>` : '';
+
+  // seller ranking for today
+  const fteam = multiTeam() && (ui.todayTeam === 'all' || teamById(ui.todayTeam)) ? (ui.todayTeam || 'all') : 'all';
+  const pool = (fteam === 'all' ? data.sellers : teamMembers(fteam)).filter(s => activeOn(s, day));
+  const ents = data.entries.filter(e => e.date === day);
+  const by = {};
+  ents.forEach(e => { const b = by[e.seller] = by[e.seller] || { sold: 0, count: 0, list: [] }; b.sold += e.amount; b.count++; b.list.push(e.amount); });
+  const sold = pool.filter(s => by[s.name]).map(s => Object.assign({ name: s.name, team: sellerTeam(s) }, by[s.name])).sort((a, b) => b.sold - a.sold || b.count - a.count);
+  const top = sold.length ? sold[0].sold : 1;
+  const none = pool.filter(s => !by[s.name]);
+  const resting = none.filter(s => isSellerRestDate(s.name, day)).map(s => s.name);
+  const waiting = none.filter(s => !isSellerRestDate(s.name, day)).map(s => s.name);
+  const me = session && session.name;
+  const rankRows = sold.map((r, i) => `
+      <div class="td-row ${r.name === me ? 'is-me' : ''} ${i === 0 ? 'lead' : ''}" data-tip="${esc(tipRows(r.name, [[t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)], [t('Each sale'), r.list.map(fmtShort).join(' · ')]].concat(multiTeam() ? [[t('Team'), teamName(r.team)]] : [])))}">
+        <span class="td-rank num">${i + 1}</span>
+        <span class="td-name">${esc(r.name)}${multiTeam() ? `<small><span class="rc-dot" style="background:${raceColor(r.team)}"></span>${esc(teamName(r.team))}</small>` : ''}</span>
+        <span class="td-bar"><i style="width:${(r.sold / top * 100).toFixed(1)}%;background:${raceColor(r.team)}"></i></span>
+        <span class="td-count num">${r.count}</span>
+        <span class="td-amt num">${fmt(r.sold)}</span>
+      </div>`).join('');
+  const chips = multiTeam() ? `<div class="seg-nav">${[{ id: 'all', name: t('All teams') }].concat(raceTeams()).map(x => `<a href="javascript:void 0" class="${fteam === x.id ? 'on' : ''}" onclick="ui.todayTeam=${esc(jsArg(x.id))};render()">${esc(x.name)}</a>`).join('')}</div>` : '';
+  const ranking = `
+    <section class="card today-rank" aria-label="${esc(t('Sellers today'))}">
+      ${cardHead('trophy', esc(t('Sellers today')), chips)}
+      ${sold.length ? `<div class="td-head"><span>#</span><span>${esc(t('Seller'))}</span><span></span><span class="td-count">${esc(t('Sales'))}</span><span class="td-amt">${esc(t("So'm"))}</span></div><div class="td-list">${rankRows}</div>` : `<p class="empty">${esc(t('No sales yet today.'))}</p>`}
+      ${waiting.length ? `<p class="hint"><b>${esc(t('No sales yet ({n}):', { n: waiting.length }))}</b> ${esc(waiting.join(', '))}</p>` : ''}
+      ${resting.length ? `<p class="hint"><b>${esc(t('Resting today:'))}</b> ${esc(resting.join(', '))}</p>` : ''}
+    </section>`;
+
+  const sub = `${esc(dayLabel(day))} · ${esc(t('{n} sold', { n: fmtShort(totalSold) }))} · ${esc(cnt(totalCount, '{n} sale', '{n} sales'))}`;
+  return pageHead(esc(t('Live')), esc(t('Today')), sub, '') + race + ranking;
+}
+async function saveRaceGoal(){
+  const raw = val('race-goal').trim();
+  const amount = raw === '' ? 0 : numIn('race-goal');
+  if (!(amount >= 0)) return fail('race', t('Enter an amount, or leave it empty for automatic.'));
+  await runAction({ action: 'setRaceGoal', amount }, amount ? t('Finish line set to {n}.', { n: fmtShort(amount) }) : t('Finish line is automatic again.'), { formKey: 'race', pendingKey: 'race' });
+}
+function raceGoalCard(){
+  const set = raceGoalSet();
+  return `
+    <section class="card" aria-label="${esc(t('Today’s race'))}">
+      ${cardHead('flag', esc(t('Today’s race · finish line')))}
+      <p>${esc(t('How much a team should sell in one day. The Today page draws the road up to this amount; if a team sells more, its amount becomes the finish line.'))}</p>
+      ${errorHtml('race')}
+      <div class="inline-form">
+        <div class="field"><label for="race-goal">${esc(t("Finish line (so'm per day)"))}</label><input type="text" inputmode="numeric" id="race-goal" class="amount-input" value="${set ? fmt(set) : ''}" placeholder="${esc(t('Automatic: {n}', { n: fmt(raceGoalAuto()) }))}" oninput="formatThousandsLive(this)"></div>
+        <button type="button" class="btn" onclick="saveRaceGoal()" ${busy ? 'disabled' : ''}>${esc(pendingKey === 'race' ? t('Saving…') : t('Save'))}</button>
+      </div>
+      <p class="hint">${esc(t('Empty = automatic (the biggest team plan ÷ days in the month).'))}</p>
+    </section>`;
+}
+
 function viewRace(){
   const teams = raceTeams();
   if (teams.length < 2) return pageHead(esc(t('Team race')), esc(t('Weekly team race')), '') + `<section class="card"><p class="empty">${esc(t('Add at least two teams to start the race.'))}</p></section>`;
@@ -3326,7 +3489,7 @@ function viewSettings(){
     `<button type="button" role="tab" aria-selected="${ui.settingsTab === id}" class="tab-btn ${ui.settingsTab === id ? 'active' : ''}" onclick="setSettingsTab('${id}')">${esc(t(label))}</button>`).join('')}</div>`;
   let body;
   if (ui.settingsTab === 'pay') body = payEditor();
-  else if (ui.settingsTab === 'teams') body = teamsCard();
+  else if (ui.settingsTab === 'teams') body = teamsCard() + raceGoalCard();
   else if (ui.settingsTab === 'standards') body = standardsCard();
   else if (ui.settingsTab === 'audit') body = auditCard();
   else if (ui.settingsTab === 'rnpsync') body = rnpSyncCard();
@@ -3636,7 +3799,7 @@ function standardsCard(){
 const AUDIT_LABELS = {
   saleCreated: 'Sale added', saleEdited: 'Sale edited', saleDeleted: 'Sale deleted',
   sellerCreated: 'Seller added', sellerEdited: 'Category / plan changed', sellerRenamed: 'Seller renamed', sellerDeleted: 'Seller removed',
-  sellerLoginSet: 'Login set', sellerStartChanged: 'Start date changed', sellerDeactivated: 'Seller deactivated', sellerReactivated: 'Seller reactivated', sellerRestChanged: 'Rest day changed', sellerTeamChanged: 'Team changed', teamCreated: 'Team added', teamRenamed: 'Team renamed', teamDeleted: 'Team removed', sellerLoginRemoved: 'Login removed', planChanged: 'Team plan changed', payPlanChanged: 'Pay rules changed',
+  sellerLoginSet: 'Login set', sellerStartChanged: 'Start date changed', sellerDeactivated: 'Seller deactivated', sellerReactivated: 'Seller reactivated', sellerRestChanged: 'Rest day changed', sellerTeamChanged: 'Team changed', teamCreated: 'Team added', teamRenamed: 'Team renamed', teamDeleted: 'Team removed', sellerLoginRemoved: 'Login removed', planChanged: 'Team plan changed', payPlanChanged: 'Pay rules changed', raceGoalChanged: 'Race finish line changed',
   standardCreated: 'Standard added', standardEdited: 'Standard edited', standardDeleted: 'Standard removed',
   activityLogged: 'Standards logged', rnpSync: 'Synced from RNP', sellerRoleChanged: 'Role changed', passwordChanged: 'Password changed', adminSetup: 'Admin created',
 };

@@ -68,7 +68,7 @@ const BAD_LOGIN = 'Incorrect username or password.';
 const PUBLIC_ACTIONS = { login: true, setupAdmin: true };
 const MAX_BULK_ROWS = 200;
 const ADMIN_ACTIONS = {
-  setPlan: true, savePayConfig: true, setLeader: true, syncRnp: true,
+  setPlan: true, savePayConfig: true, setLeader: true, syncRnp: true, setRaceGoal: true,
   addSeller: true, updateSeller: true, deactivateSeller: true, reactivateSeller: true, renameSeller: true, deleteSeller: true, setSellerCredentials: true,
   addStandard: true, updateStandard: true, deleteStandard: true,
   addTeam: true, renameTeam: true, deleteTeam: true,
@@ -1597,6 +1597,17 @@ const ACTIONS = {
   /* Admin: make a seller their team's leader (body.leader = true) or a plain seller again.
      A leader keeps their own sales and pay, and can also see and manage the
      sales, leads and call time of their own team. Applies on their next request. */
+  /* Admin: the Today race finish line (so'm a team should sell in a day).
+     Saved in this month's rules, so it carries on to later months. 0 = automatic. */
+  setRaceGoal: function (body, session) {
+    const v = body.amount === '' || body.amount == null ? 0 : body.amount;
+    if (!isNonNegativeNumber_(v) || Number(v) > MAX_AMOUNT) return fail_('The finish line must be 0 or more.');
+    let old = 0;
+    updateMonthConfig_(currentMonth_(), function (cfg) { old = Number(cfg.raceGoal) || 0; cfg.raceGoal = Math.round(Number(v)); });
+    logAudit_('raceGoalChanged', 'PlanConfig', currentMonth_(), String(old), String(Math.round(Number(v))), actor_(session));
+    return jsonOutput_({ ok: true });
+  },
+
   setLeader: function (body, session) {
     const sheet = ensureSellersSheet_();
     const row = findRow_(sheet, 1, body.name);

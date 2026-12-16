@@ -367,8 +367,104 @@ table.ladder th{ white-space: normal; vertical-align: bottom; }
 table.ladder td{ vertical-align: top; }
 table.ladder td .sub{ display: block; font-size: 11px; font-weight: 400; color: var(--ink-faint, inherit); opacity: .85; margin-top: 2px; }
 table.ladder td .sub.ladder-phone{ display: none; }
-@media (max-width: 640px){
+.pay-card{ container-type: inline-size; }
+@container (max-width: 560px){
   table.ladder .ladder-wide{ display: none; }
   table.ladder td .sub.ladder-phone{ display: block; opacity: 1; }
+  table.ladder td .sub.vsnow{ white-space: normal; }
   table.ladder td, table.ladder th{ padding-left: 6px; padding-right: 6px; }
+}
+@container (max-width: 370px){ table.ladder td .sub.vsnow{ display: none; } }
+table.ladder td b.up{ font-size: 15px; }
+
+/* ---------- Today: team car race ---------- */
+.rc{ --car: 74px; --info: 230px; display: grid; gap: 10px; margin-top: 4px; }
+.rc-scale, .rc-lane{ display: grid; grid-template-columns: var(--info) 1fr; gap: 14px; align-items: center; }
+.rc-scale{ position: relative; height: 22px; }
+.rc-scale::before{ content: ""; }
+.rc-scale .rc-mark{ position: absolute; top: 0; left: calc(var(--info) + 14px + var(--car) + (100% - var(--info) - 14px - var(--car)) * var(--p)); transform: translateX(-50%); font: 500 11px/1 var(--font-num); color: var(--ink-faint); white-space: nowrap; }
+.rc-scale .rc-mark i{ font-style: normal; display: inline-block; padding: 3px 6px; border-radius: 6px; background: var(--surface-2); }
+.rc-scale .rc-mark.finish{ transform: translateX(-100%); }
+.rc-scale .rc-mark.finish i{ background: var(--ink); color: var(--bg); font-weight: 700; }
+.rc-scale .rc-mark.goal i{ background: var(--warn-bg); color: var(--warn); }
+.rc-scale .rc-mark.start{ transform: translateX(-60%); }
+.rc-info{ display: grid; grid-template-columns: 22px 10px 1fr auto; align-items: center; gap: 8px; min-width: 0; }
+.rc-place{ font-weight: 700; color: var(--ink-faint); text-align: center; }
+.rc-lane.lead .rc-place{ color: var(--warn); }
+.rc-dot{ display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.rc-name{ font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-amt{ font-weight: 700; white-space: nowrap; }
+.rc-amt small{ color: var(--ink-faint); font-weight: 500; }
+.rc-road{ position: relative; height: 46px; border-radius: 10px; overflow: visible;
+  background:
+    linear-gradient(90deg, transparent calc(var(--car) - 2px), rgba(255,255,255,.55) calc(var(--car) - 2px), rgba(255,255,255,.55) var(--car), transparent var(--car)),
+    repeating-linear-gradient(90deg, rgba(255,255,255,.18) 0 14px, transparent 14px 28px) center / 100% 2px no-repeat,
+    #23272e;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); }
+:root[data-theme="light"] .rc-road{ background-color: #3a4049; }
+.rc-road::after{ content: ""; position: absolute; right: 0; top: 0; bottom: 0; width: 10px; border-radius: 0 10px 10px 0;
+  background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 10px 10px; }
+.rc-line{ position: absolute; top: 4px; bottom: 4px; left: calc(var(--car) + (100% - var(--car)) * var(--p)); width: 1px; background: rgba(255,255,255,.16); }
+.rc-line.goal{ width: 0; border-left: 2px dashed var(--warn); background: none; opacity: .9; }
+.rc-lane.mine .rc-road{ box-shadow: inset 0 0 0 2px var(--acc); }
+.rc-lane:hover .rc-road{ box-shadow: inset 0 0 0 1px rgba(255,255,255,.25); }
+.rc-car{ position: absolute; top: 6px; width: var(--car); height: 34px; left: calc((100% - var(--car)) * var(--p)); z-index: 1; }
+.rc-car.drive{ animation: rc-drive 2.4s cubic-bezier(.25,.8,.3,1) both; }
+@keyframes rc-drive{ from{ left: calc((100% - var(--car)) * var(--from)); } }
+.car-svg{ width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 3px rgba(0,0,0,.45)); }
+.car-body{ fill: var(--c); }
+.car-glass{ fill: rgba(200,230,255,.85); }
+.car-light{ fill: #ffe9a8; }
+.wheel circle{ fill: #111; stroke: #c9ced6; stroke-width: 1.6; }
+.wheel path{ stroke: #c9ced6; stroke-width: 1.2; }
+.rc-car.drive .wheel{ animation: rc-spin .35s linear 7; transform-box: fill-box; transform-origin: 50% 50%; }
+@keyframes rc-spin{ to{ rotate: 360deg; } }
+.rc-car .trail{ position: absolute; right: 100%; top: 9px; width: 0; height: 16px; opacity: 0;
+  background: repeating-linear-gradient(180deg, color-mix(in srgb, var(--c) 70%, transparent) 0 2px, transparent 2px 6px); border-radius: 4px;
+  -webkit-mask: linear-gradient(90deg, transparent, #000); mask: linear-gradient(90deg, transparent, #000); }
+.rc-car.drive .trail{ animation: rc-trail 2.4s ease-out both; }
+@keyframes rc-trail{ 0%{ width: 0; opacity: 0; } 15%{ width: 60px; opacity: .9; } 80%{ width: 30px; opacity: .6; } 100%{ width: 0; opacity: 0; } }
+.rc-crown{ position: absolute; left: 50%; top: -14px; transform: translateX(-50%); color: var(--warn); }
+.rc-crown svg{ width: 16px; height: 16px; }
+.rc-lane.smoke .car-body{ fill: color-mix(in srgb, var(--c) 45%, #555); }
+.rc-lane.smoke .car-light{ fill: #555; }
+.rc-car .puff{ position: absolute; right: 6px; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle, rgba(225,229,235,.95), rgba(150,156,165,.55) 70%, transparent); animation: rc-smoke 2.4s ease-out infinite; pointer-events: none; z-index: 2; }
+.rc-car .puff:nth-child(2){ animation-delay: .5s; right: 14px; }
+.rc-car .puff:nth-child(3){ animation-delay: 1s; right: 2px; }
+.rc-car .puff:nth-child(4){ animation-delay: 1.5s; right: 10px; }
+.rc-car .puff:nth-child(5){ animation-delay: 2s; right: 18px; }
+.rc-lane.smoke .rc-car{ animation: rc-shake .18s linear infinite; }
+@keyframes rc-shake{ 0%,100%{ transform: translateY(0); } 50%{ transform: translateY(-1px); } }
+@keyframes rc-smoke{ 0%{ transform: translate(0,0) scale(.5); opacity: 0; } 12%{ opacity: 1; } 100%{ transform: translate(-14px,-34px) scale(2.4); opacity: 0; } }
+@media (prefers-reduced-motion: reduce){ .rc-car.drive, .rc-car.drive .wheel, .rc-car.drive .trail, .rc-lane.smoke .rc-car{ animation-duration: .01s; animation-iteration-count: 1; } }
+@media (max-width: 760px){
+  .rc{ --car: 58px; gap: 4px; }
+  .rc-scale, .rc-lane{ grid-template-columns: 1fr; gap: 6px; }
+  .rc-scale .rc-mark{ left: calc(var(--car) + (100% - var(--car)) * var(--p)); }
+  .rc-scale .rc-mark.start, .rc-scale .rc-mark.near{ display: none; }
+  .rc-lane{ padding-bottom: 8px; }
+  .rc-road{ height: 40px; }
+  .rc-car{ top: 5px; height: 30px; }
+}
+
+/* ---------- Today: seller ranking ---------- */
+.today-rank .card-head .seg-nav{ flex-wrap: wrap; }
+.td-head, .td-row{ display: grid; grid-template-columns: 34px minmax(0, 1.3fr) minmax(60px, 1fr) 56px 120px; gap: 12px; align-items: center; }
+.td-head{ font-size: 12px; color: var(--ink-faint); padding: 0 10px 6px; }
+.td-row{ padding: 9px 10px; border-radius: 10px; }
+.td-row + .td-row{ border-top: 1px solid var(--line); }
+.td-row:hover{ background: var(--surface-2); }
+.td-row.is-me{ background: var(--good-bg); }
+.td-rank{ font-weight: 700; color: var(--ink-faint); text-align: center; }
+.td-row.lead .td-rank{ color: var(--warn); }
+.td-name{ font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-name small{ display: flex; align-items: center; gap: 6px; font-weight: 400; color: var(--ink-faint); font-size: 12px; }
+.td-name small .rc-dot{ width: 8px; height: 8px; }
+.td-bar{ height: 8px; background: var(--track); border-radius: 99px; overflow: hidden; }
+.td-bar i{ display: block; height: 100%; border-radius: 99px; }
+.td-count, .td-amt{ text-align: right; }
+.td-amt{ font-weight: 700; }
+@media (max-width: 640px){
+  .td-head, .td-row{ grid-template-columns: 26px minmax(0, 1fr) 34px 96px; gap: 8px; }
+  .td-head span:nth-child(3), .td-bar{ display: none; }
 }
