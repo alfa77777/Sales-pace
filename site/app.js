@@ -430,6 +430,29 @@ function tierRange(tiers, i){
   const step = Number.isInteger(from) && Number.isInteger(next.from) ? 1 : 0.1;
   return `${pctText(from).replace('%', '')}–${pctText(next.from - step)}`;
 }
+/* Overall pay across one tier: at its first % (lo) and just before the next tier (hi).
+   The tier's % applies to ALL month sales, so pay jumps at each boundary. */
+function tierPayBand(tiers, i, plan, kind){
+  const tr = tiers[i], next = tiers[i + 1];
+  const fixed = Number(kind === 'leader' ? tr.bonus : tr.fix) || 0;
+  const pct = Number(tr.pct) || 0;
+  const loSold = plan * (Number(tr.from) || 0) / 100;
+  const hiSold = next ? plan * (Number(next.from) || 0) / 100 : null;
+  return { fixed, pct, loSold, hiSold, lo: fixed + loSold * pct / 100, hi: hiSold == null ? null : fixed + hiSold * pct / 100 };
+}
+/* Two extra ladder cells: overall pay in the tier, and how it compares with pay now. */
+function tierPayCells(tiers, i, plan, kind, cur, curIndex){
+  const b = tierPayBand(tiers, i, plan, kind);
+  const fixWord = kind === 'leader' ? t('Bonus') : t('Fixed');
+  const rows = [[t('{p} of plan = sales {s}', { p: pctText(tiers[i].from), s: fmt(b.loSold) }), ''], [fixWord, fmt(b.fixed)], [t('{pct} of sales', { pct: pctText(b.pct) }), fmt(b.loSold * b.pct / 100)], [t('Overall pay'), fmt(b.lo)]];
+  if (b.hi != null) rows.push([t('Just before {p}', { p: pctText(tiers[i + 1].from) }), '≈ ' + fmt(b.hi)]);
+  if (i > curIndex) rows.push([t('More than now'), '+' + fmt(b.lo - cur)]);
+  const tip = esc(tipRows(t('Tier {r}', { r: tierRange(tiers, i) }), rows));
+  const band = `${fmtShort(b.lo)}${b.hi == null ? '+' : `<small class="sub">${esc(t('up to {n}', { n: fmtShort(b.hi) }))}</small>`}`;
+  const diff = i > curIndex ? `<span class="up">+${fmtShort(b.lo - cur)}</span>` : (i === curIndex ? `<span class="muted">${esc(t('now'))}</span>` : '<span class="muted">—</span>');
+  const diffPhone = i > curIndex ? `<small class="sub up ladder-phone">+${fmtShort(b.lo - cur)}</small>` : '';
+  return { tip, cells: `<td class="num">${band}${diffPhone}</td><td class="num ladder-wide">${diff}</td>` };
+}
 
 /* ---------- icons ---------- */
 
@@ -1678,12 +1701,14 @@ function renderLeaderCard(m, team){
   const title = multiTeam() ? t('Team leader bonus · {team}', { team: teamName(team) }) : t('Team leader bonus');
   if (!lp) return `<section class="card">${cardHead('crown', esc(title))}<p>${esc(t('Set the leader plan and bonus table in Settings → Plans & pay.'))}</p></section>`;
   const past = isPast(m);
-  const ladder = tiers.map((tr, i) => `
-    <tr class="${i === lp.index ? 'is-me' : ''}">
+  const ladder = tiers.map((tr, i) => {
+    const pc = tierPayCells(tiers, i, lp.plan, 'leader', lp.total, lp.index);
+    return `
+    <tr class="${i === lp.index ? 'is-me' : ''}" data-tip="${pc.tip}">
       <td>${esc(tierRange(tiers, i))}</td>
-      <td class="num">${pctText(tr.pct)}</td>
-      <td class="num">${tr.bonus ? fmt(tr.bonus) : '—'}</td>
-    </tr>`).join('');
+      <td class="num">${pctText(tr.pct)}${tr.bonus ? `<small class="sub">+ ${fmt(tr.bonus)}</small>` : ''}</td>
+      ${pc.cells}
+    </tr>`; }).join('');
   return `
     <section class="card slash pay-card" aria-label="${esc(title)}">
       ${cardHead('crown', esc(title), `<span class="pill ok">${esc(tierRange(tiers, lp.index))}</span>`)}
@@ -1693,7 +1718,7 @@ function renderLeaderCard(m, team){
       <div class="kicker" style="margin-top:6px">${esc(t('Team sold {p} of the leader plan ({plan})', { p: pctText(lp.pct), plan: fmtShort(lp.plan) }))}</div>
       ${!past && lp.next ? `<div class="next-tier">${icon('target')}<span>${esc(t('{amount} more team sales to reach {p}: {pct} of all sales{bonus}.', { amount: money(lp.toNext), p: pctText(lp.next.from), pct: pctText(lp.next.pct), bonus: lp.next.bonus ? ' + ' + t('bonus {b}', { b: fmt(lp.next.bonus) }) : '' }))}</span></div>` : ''}
       <div class="table-wrap free"><table class="ladder">
-        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col">${esc(t('% of all sales'))}</th><th scope="col">${esc(t('Bonus'))}</th></tr></thead>
+        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col">${esc(t('% of all sales + bonus'))}</th><th scope="col">${esc(t('Overall pay'))}</th><th scope="col" class="ladder-wide">${esc(t('Change'))}</th></tr></thead>
         <tbody>${ladder}</tbody>
       </table></div>
     </section>`;
@@ -1965,12 +1990,14 @@ function renderPayCard(name, m, stats, asAdmin){
   }
   const pay = computePay(stats.totalSold, info.plan, info.tiers, 'seller');
   const proj = past ? null : computePay(stats.forecastTotal, info.plan, info.tiers, 'seller');
-  const ladder = info.tiers.map((tr, i) => `
-    <tr class="${i === pay.index ? 'is-me' : ''}">
+  const ladder = info.tiers.map((tr, i) => {
+    const pc = tierPayCells(info.tiers, i, info.plan, 'seller', pay.total, pay.index);
+    return `
+    <tr class="${i === pay.index ? 'is-me' : ''}" data-tip="${pc.tip}">
       <td>${esc(tierRange(info.tiers, i))}${i === pay.index ? ` <span class="pill role-seller">${esc(past ? t('Reached') : t('You are here'))}</span>` : ''}</td>
-      <td class="num">${fmt(tr.fix)}</td>
-      <td class="num">${pctText(tr.pct)}</td>
-    </tr>`).join('');
+      <td class="num">${fmt(tr.fix)}<small class="sub">+ ${pctText(tr.pct)}</small></td>
+      ${pc.cells}
+    </tr>`; }).join('');
   const who = asAdmin ? name : null;
   return `
     <section class="card slash pay-card" aria-label="${esc(t('Pay'))}">
@@ -1989,7 +2016,7 @@ function renderPayCard(name, m, stats, asAdmin){
       </div>
       ${!past && pay.next ? `<div class="next-tier">${icon('target')}<span>${esc(t('Sell {amount} more to reach {p}: fixed {fix} and {pct} of sales. Pay at that point ≈ {total}.', { amount: money(pay.toNext), p: pctText(pay.next.from), fix: fmt(pay.next.fix), pct: pctText(pay.next.pct), total: fmtShort(pay.nextTotal) }))}</span></div>` : ''}
       <div class="table-wrap free"><table class="ladder">
-        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col">${esc(t("Fixed (so'm)"))}</th><th scope="col">${esc(t('% of sales'))}</th></tr></thead>
+        <thead><tr><th scope="col">${esc(t('Plan completed'))}</th><th scope="col">${esc(t('Fixed + % of sales'))}</th><th scope="col">${esc(t('Overall pay'))}</th><th scope="col" class="ladder-wide">${esc(t('Change'))}</th></tr></thead>
         <tbody>${ladder}</tbody>
       </table></div>
       <p class="hint">${esc(t('{cat} · plan {plan}. The % of the tier you reach applies to all your sales in the month.', { cat: catLabel(info.cat), plan: fmt(info.plan) }))}${info.pf.prorated ? ' ' + esc(t('Plan prorated: {full} ÷ {m} days × {n} days worked. Fixed pay is not reduced.', { full: fmt(info.fullPlan), m: info.pf.dim, n: info.pf.days })) : ''}</p>

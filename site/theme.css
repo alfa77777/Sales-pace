@@ -354,3 +354,21 @@ html, body{ overflow-x: clip; }
 .gtile .kv, .gworth b{ overflow-wrap: anywhere; }
 .nowrap-t td, .nowrap-t th{ white-space: nowrap; }
 @media (max-width: 1480px){ .hide-m{ display: none; } }
+
+/* pay ladders: overall pay per tier + change vs now */
+table.ladder .up{ color: var(--good); font-weight: 700; }
+table.ladder td.num, table.ladder th{ white-space: nowrap; }
+table.ladder tbody tr[data-tip]{ cursor: help; }
+table.ladder tbody tr[data-tip]:hover td{ background: color-mix(in srgb, var(--acc) 8%, transparent); }
+table.ladder tbody tr.is-me[data-tip]:hover td{ background: var(--good-bg); }
+table.ladder td, table.ladder th{ padding-left: 8px; padding-right: 8px; }
+table.ladder td .muted{ font-weight: 400; }
+table.ladder th{ white-space: normal; vertical-align: bottom; }
+table.ladder td{ vertical-align: top; }
+table.ladder td .sub{ display: block; font-size: 11px; font-weight: 400; color: var(--ink-faint, inherit); opacity: .85; margin-top: 2px; }
+table.ladder td .sub.ladder-phone{ display: none; }
+@media (max-width: 640px){
+  table.ladder .ladder-wide{ display: none; }
+  table.ladder td .sub.ladder-phone{ display: block; opacity: 1; }
+  table.ladder td, table.ladder th{ padding-left: 6px; padding-right: 6px; }
+}
