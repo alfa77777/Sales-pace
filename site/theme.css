@@ -492,39 +492,17 @@ table.ladder td b.up{ font-size: 15px; }
 .day-nav input[type="date"]{ width: auto; }
 .day-nav .btn-ghost{ min-width: 36px; font-size: 18px; line-height: 1; }
 
-/* ---------- race motion styles (A–D) ---------- */
-.motion-pick{ margin: 0 0 10px; flex-wrap: wrap; }
+/* ---------- race motion: cars jockey for position ----------
+   Each moving car drifts a little ahead and drops back around its spot (at most ~14px,
+   so it never looks ahead of a team that sold more), with wind lines peeling off behind. */
 .car-move{ position: relative; }
-.car-img .wind, .car-img .exh{ position: absolute; pointer-events: none; opacity: 0; }
-.rc-asphalt .kerb{ display: none; height: 4px; background: repeating-linear-gradient(90deg, #e5484d 0 12px, #f2f2f2 12px 24px); opacity: .85; }
-.rc-asphalt .kerb.top{ top: 0; } .rc-asphalt .kerb.bot{ bottom: 0; }
-
-/* A · suspension + wake: body bobs and pitches, wind lines and exhaust peel off behind */
-.rc[data-motion="a"] .rc-lane:not(.smoke)[style*="--rd"] .car-img,
-.rc[data-motion="d"] .rc-lane:not(.smoke)[style*="--rd"] .car-img{ animation: rc-bob .52s ease-in-out infinite; animation-delay: calc(var(--i) * -.17s); transform-origin: 30% 90%; }
-@keyframes rc-bob{ 0%,100%{ transform: translateY(0) rotate(0); } 30%{ transform: translateY(-1.6px) rotate(-.5deg); } 65%{ transform: translateY(.6px) rotate(.25deg); } }
-.rc[data-motion="a"] .rc-lane:not(.smoke)[style*="--rd"] .wind,
-.rc[data-motion="d"] .rc-lane:not(.smoke)[style*="--rd"] .wind{ left: -4%; height: 2px; width: 34%; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.55)); animation: rc-wind calc(var(--rd) * 2.2) linear infinite; }
-.car-img .wind:nth-of-type(4){ top: 22%; } .car-img .wind:nth-of-type(5){ top: 45%; animation-delay: calc(var(--rd) * -.8) !important; } .car-img .wind:nth-of-type(6){ top: 66%; animation-delay: calc(var(--rd) * -1.5) !important; }
-@keyframes rc-wind{ 0%{ transform: translateX(0) scaleX(.4); opacity: 0; } 20%{ opacity: .9; } 100%{ transform: translateX(-140%) scaleX(1); opacity: 0; } }
-.rc[data-motion="a"] .rc-lane:not(.smoke)[style*="--rd"] .exh,
-.rc[data-motion="d"] .rc-lane:not(.smoke)[style*="--rd"] .exh{ left: 1%; bottom: 22%; width: 9px; height: 9px; border-radius: 50%;
-  background: radial-gradient(circle, rgba(210,214,220,.75), rgba(160,165,172,.0) 70%); animation: rc-exh calc(var(--rd) * 3) ease-out infinite; }
-.car-img .exh:nth-of-type(2){ animation-delay: calc(var(--rd) * -1) !important; } .car-img .exh:nth-of-type(3){ animation-delay: calc(var(--rd) * -2) !important; }
-@keyframes rc-exh{ 0%{ transform: translate(0,0) scale(.5); opacity: 0; } 15%{ opacity: .8; } 100%{ transform: translate(-46px,-6px) scale(2.6); opacity: 0; } }
-
-/* B · kerbs: red-white kerbs on both road edges rush past at road speed */
-.rc[data-motion="b"] .rc-asphalt .kerb, .rc[data-motion="d"] .rc-asphalt .kerb{ display: block; }
-.rc[data-motion="b"] .rc-lane:not(.smoke)[style*="--rd"] .rc-asphalt .kerb,
-.rc[data-motion="d"] .rc-lane:not(.smoke)[style*="--rd"] .rc-asphalt .kerb{ animation: rc-kerb calc(var(--rd) * .6) linear infinite; }
-@keyframes rc-kerb{ to{ transform: translateX(-24px); } }
-
-/* C · overtaking: car drifts ahead and drops back around its spot, like jockeying for position */
-.rc[data-motion="c"] .rc-lane:not(.smoke)[style*="--rd"] .car-move{ animation: rc-jockey 5.5s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); }
-.rc[data-motion="d"] .rc-lane:not(.smoke)[style*="--rd"] .car-move{ animation: rc-jockey-soft 6s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); }
+.car-img .wind{ position: absolute; pointer-events: none; opacity: 0; }
+.rc-lane:not(.smoke)[style*="--rd"] .car-move{ animation: rc-jockey 5.5s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); }
 @keyframes rc-jockey{ 0%,100%{ translate: 0 0; } 35%{ translate: 14px 0; } 70%{ translate: -8px 0; } }
-@keyframes rc-jockey-soft{ 0%,100%{ translate: 0 0; } 35%{ translate: 7px 0; } 70%{ translate: -4px 0; } }
-.rc[data-motion="c"] .rc-lane:not(.smoke)[style*="--rd"] .wind{ left: -4%; height: 2px; width: 30%; border-radius: 2px;
+.rc-lane:not(.smoke)[style*="--rd"] .wind{ left: -4%; height: 2px; width: 30%; border-radius: 2px;
   background: linear-gradient(90deg, transparent, rgba(255,255,255,.5)); animation: rc-wind calc(var(--rd) * 2.2) linear infinite; }
-@media (prefers-reduced-motion: reduce){ .rc .car-img, .rc .car-move, .rc .wind, .rc .exh, .rc-asphalt .kerb{ animation: none !important; } }
+.car-img .wind:nth-of-type(1){ top: 22%; }
+.car-img .wind:nth-of-type(2){ top: 45%; animation-delay: calc(var(--rd) * -.8) !important; }
+.car-img .wind:nth-of-type(3){ top: 66%; animation-delay: calc(var(--rd) * -1.5) !important; }
+@keyframes rc-wind{ 0%{ transform: translateX(0) scaleX(.4); opacity: 0; } 20%{ opacity: .9; } 100%{ transform: translateX(-140%) scaleX(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce){ .rc .car-move, .rc .wind{ animation: none !important; } }
