@@ -3055,7 +3055,39 @@ const RACE_CARS = [
   { id: 'lambo', name: 'Lamborghini Revuelto', color: '#f5c400', ratio: 3.857, wheels: [[20.07, 69.54, 16.25], [76.64, 72.67, 14.56]] },
   { id: 'ferrari', name: 'Ferrari SF90', color: '#e3241b', ratio: 3.632, wheels: [[18.29, 68.33, 17.91], [76.83, 69.06, 17.51]] },
   { id: 'mclaren', name: 'McLaren 765LT', color: '#f7891e', ratio: 3.618, wheels: [[19.18, 70.91, 16.5], [77.25, 72.45, 15.54]] },
-  { id: 'aston', name: 'Aston Martin Valkyrie', color: '#1f7a50', ratio: 4.078, wheels: [[20.87, 67.47, 16.27], [79.53, 68.85, 15.64]] }
+  { id: 'aston', name: 'Aston Martin Valkyrie', color: '#1f7a50', ratio: 4.078, wheels: [[20.87, 67.47, 16.27], [79.53, 68.85, 15.64]] },
+  { id: 'gtr', name: 'Nissan GT-R Nismo', color: '#e9ecef', ratio: 3.139, wheels: [[20.72, 72.94, 17.04], [79.98, 72.99, 17.04]] },
+  { id: 'm8', name: 'BMW M8 Competition', color: '#3d6fe0', ratio: 3.204, wheels: [[21.02, 72.2, 17.11], [80.96, 72.2, 16.95]] },
+  { id: 'gt3rs-white', name: 'Porsche 911 GT3 RS · white', color: '#f1f1f1', ratio: 3.148, wheels: [[24.35, 71.01, 18.15], [79.04, 71.59, 17.65]] },
+  { id: 'nsx', name: 'Honda NSX', color: '#d3202a', ratio: 3.335, wheels: [[17.67, 69.66, 18.09], [78.64, 69.94, 17.42]] },
+  { id: 'db12', name: 'Aston Martin DB12', color: '#1f6a44', ratio: 3.18, wheels: [[20.65, 69.23, 19.07], [81.89, 70.0, 18.56]] },
+  { id: 'mc20', name: 'Maserati MC20', color: '#e8e6e1', ratio: 3.302, wheels: [[18.38, 69.05, 18.1], [78.22, 69.39, 18.27]] },
+  { id: '918', name: 'Porsche 918 Spyder', color: '#b9bec6', ratio: 3.309, wheels: [[18.55, 67.13, 19.53], [79.85, 67.62, 18.53]] },
+  { id: 'amg-one', name: 'Mercedes-AMG ONE', color: '#14c4b4', ratio: 3.226, wheels: [[19.0, 68.55, 18.83], [78.8, 70.27, 18.17]] },
+  { id: 'bolide', name: 'Bugatti Bolide', color: '#1d8fe8', ratio: 3.605, wheels: [[17.94, 67.07, 17.94], [77.04, 69.22, 16.78]] },
+  { id: 'p1-gtr', name: 'McLaren P1 GTR', color: '#f5891f', ratio: 3.43, wheels: [[18.02, 67.56, 18.64], [76.58, 68.95, 17.63]] },
+  { id: 'senna', name: 'McLaren Senna', color: '#1f5fd6', ratio: 3.25, wheels: [[19.23, 70.92, 17.39], [76.25, 71.74, 17.22]] },
+  { id: 'laferrari', name: 'Ferrari LaFerrari', color: '#e0231b', ratio: 3.474, wheels: [[16.22, 66.76, 18.8], [75.96, 70.23, 18.3]] },
+  { id: 'lykan', name: 'W Motors Lykan HyperSport', color: '#a3173a', ratio: 3.263, wheels: [[19.71, 66.54, 20.03], [79.2, 67.65, 19.52]] },
+  { id: 'mustang-gtd', name: 'Ford Mustang GTD', color: '#1f53d6', ratio: 3.242, wheels: [[22.71, 70.77, 17.97], [80.34, 71.65, 17.29]] },
+  { id: 'agera-rs', name: 'Koenigsegg Agera RS', color: '#f08020', ratio: 3.201, wheels: [[18.23, 67.88, 19.86], [80.56, 68.42, 19.52]] },
+  { id: 'temerario', name: 'Lamborghini Temerario', color: '#6f8f35', ratio: 3.313, wheels: [[17.45, 66.65, 18.72], [77.52, 69.44, 18.21]] },
+  { id: 'amg-gt-bs', name: 'Mercedes-AMG GT Black Series', color: '#b8bcc2', ratio: 3.163, wheels: [[23.06, 71.47, 17.87], [79.83, 71.9, 17.35]] },
+  { id: '812', name: 'Ferrari 812 Superfast', color: '#b5121b', ratio: 3.166, wheels: [[19.75, 68.24, 19.59], [79.98, 69.57, 19.09]] },
+  { id: '765lt-2', name: 'McLaren 765LT · v2', color: '#f58a1f', ratio: 3.244, wheels: [[17.96, 68.89, 18.49], [76.23, 70.39, 18.15]] },
+  { id: '488-pista', name: 'Ferrari 488 Pista', color: '#e3201b', ratio: 3.223, wheels: [[15.7, 68.97, 19.06], [73.66, 69.13, 19.06]] },
+  { id: 'chiron', name: 'Bugatti Chiron', color: '#7a26b5', ratio: 3.211, wheels: [[19.44, 70.81, 17.85], [80.89, 70.27, 18.35]] },
+  { id: 'p1', name: 'McLaren P1', color: '#f7901f', ratio: 3.222, wheels: [[16.31, 69.35, 18.79], [76.43, 70.27, 18.12]] },
+  { id: 'svj', name: 'Lamborghini Aventador SVJ', color: '#8fd61c', ratio: 3.344, wheels: [[20.8, 68.5, 18.77], [79.0, 69.67, 17.77]] },
+  { id: 'gt4', name: 'Porsche 718 Cayman GT4', color: '#c2c6cc', ratio: 3.0, wheels: [[19.83, 71.85, 18.5], [77.47, 71.9, 18.5]] },
+  { id: 'gt2rs', name: 'Porsche 911 GT2 RS', color: '#b7bcc3', ratio: 2.995, wheels: [[25.85, 71.24, 18.59], [80.84, 72.16, 18.24]] },
+  { id: 'chiron-ss', name: 'Bugatti Chiron Super Sport', color: '#f07a1a', ratio: 3.322, wheels: [[22.56, 66.89, 19.4], [80.95, 69.06, 18.39]] },
+  { id: 'r8', name: 'Audi R8 V10', color: '#d8221f', ratio: 3.021, wheels: [[17.6, 72.59, 18.01], [78.39, 71.5, 18.18]] },
+  { id: 'fenyr', name: 'W Motors Fenyr SuperSport', color: '#d9b04a', ratio: 3.078, wheels: [[18.44, 68.75, 19.29], [78.73, 70.83, 18.78]] },
+  { id: 'm3-gtr', name: 'BMW M3 GTR', color: '#c9ced6', ratio: 3.01, wheels: [[22.83, 74.97, 16.35], [82.31, 74.92, 16.35]] },
+  { id: 'e63', name: 'Mercedes-AMG E63 S', color: '#7b8088', ratio: 2.945, wheels: [[22.38, 75.45, 16.47], [83.14, 74.05, 16.64]] },
+  { id: 'rs7', name: 'Audi RS7 ABT', color: '#c8232a', ratio: 3.036, wheels: [[21.55, 72.41, 17.91], [81.5, 72.15, 18.07]] },
+  { id: 'golf-r', name: 'Volkswagen Golf R', color: '#1f56d1', ratio: 2.748, wheels: [[17.44, 75.9, 16.98], [79.48, 75.29, 17.68]] }
 ];
 let raceSeen = {}, raceSeenRoute = null, raceSeenDay = null;
 /* Team → car. Cars the admin gave to a team first; every other team gets the next
@@ -3113,8 +3145,8 @@ function todayTeamRows(day){
 /* A team car: body picture + two wheel pictures that spin on top of it. */
 function carHtml(car, spin){
   return `<div class="car-img" style="aspect-ratio:${car.ratio}">
-    <img class="car-body" src="cars/${car.id}.webp" alt="" draggable="false">
-    ${car.wheels.map((w, i) => `<img class="car-wheel" src="cars/${car.id}-w${i}.webp" alt="" draggable="false" style="left:${w[0]}%;top:${w[1]}%;width:${w[2]}%${spin ? `;animation-duration:${spin.toFixed(3)}s` : ''}">`).join('')}
+    <img class="car-body" src="cars/${car.id}.webp" alt="" draggable="false" loading="lazy">
+    ${car.wheels.map((w, i) => `<img class="car-wheel" src="cars/${car.id}-w${i}.webp" alt="" draggable="false" loading="lazy" style="left:${w[0]}%;top:${w[1]}%;width:${w[2]}%${spin ? `;animation-duration:${spin.toFixed(3)}s` : ''}">`).join('')}
   </div>`;
 }
 function viewToday(){
@@ -3261,7 +3293,7 @@ function raceGoalCard(){
       <div class="car-pick">${(() => {
         const asg = carAssignments(), byCar = {};
         raceTeams().forEach(tm => { (byCar[asg[tm.id]] = byCar[asg[tm.id]] || []).push(tm); });
-        return RACE_CARS.map(c => {
+        return RACE_CARS.slice().sort((x, y) => (byCar[y.id] ? 1 : 0) - (byCar[x.id] ? 1 : 0)).map(c => {
           const drivers = byCar[c.id] || [];
           const cur = drivers[0] || null, chosen = cur && (teamById(cur.id) || {}).car === c.id;
           return `<div class="car-pick-card ${cur ? 'taken' : ''}">
