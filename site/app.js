@@ -3090,6 +3090,7 @@ const RACE_CARS = [
   { id: 'golf-r', name: 'Volkswagen Golf R', color: '#1f56d1', ratio: 2.748, wheels: [[17.44, 75.9, 16.98], [79.48, 75.29, 17.68]] }
 ];
 let raceSeen = {}, raceSeenRoute = null, raceSeenDay = null;
+function raceMotion(){ return ['a', 'b', 'c', 'd'].indexOf(ui.raceMotion) !== -1 ? ui.raceMotion : 'd'; }
 /* Team → car. Cars the admin gave to a team first; every other team gets the next
    car nobody is driving yet (in list order), so two teams never share by accident. */
 function carAssignments(){
@@ -3145,6 +3146,8 @@ function todayTeamRows(day){
 /* A team car: body picture + two wheel pictures that spin on top of it. */
 function carHtml(car, spin){
   return `<div class="car-img" style="aspect-ratio:${car.ratio}">
+    <span class="exh"></span><span class="exh"></span><span class="exh"></span>
+    <span class="wind"></span><span class="wind"></span><span class="wind"></span>
     <img class="car-body" src="cars/${car.id}.webp" alt="" draggable="false" loading="lazy">
     ${car.wheels.map((w, i) => `<img class="car-wheel" src="cars/${car.id}-w${i}.webp" alt="" draggable="false" loading="lazy" style="left:${w[0]}%;top:${w[1]}%;width:${w[2]}%${spin ? `;animation-duration:${spin.toFixed(3)}s` : ''}">`).join('')}
   </div>`;
@@ -3169,7 +3172,7 @@ function viewToday(){
   const scale = `<div class="rc-scale">${mark(0, 'start', esc(t('Start')))}${ticks.map((v, k) => mark(pos(v), (ticks.length >= 3 && k % 2 === 0 ? 'odd ' : '') + (1 - pos(v) < 0.26 ? 'near' : ''), esc(fmtShort(v)))).join('')}${mark(1, 'finish', esc(fmtShort(finish)))}</div>`;
   const lines = ticks.map(v => `<span class="rc-line" style="--p:${pos(v).toFixed(4)}"></span>`).join('') ;
 
-  const lanes = rows.map(r => {
+  const lanes = rows.map((r, li) => {
     const p = pos(r.sold);
     const prev = raceSeen[r.id];
     const anim = prev == null ? 0 : pos(prev);
@@ -3187,7 +3190,7 @@ function viewToday(){
       [t('To the finish line'), r.sold >= finish ? '—' : fmt(finish - r.sold)],
       [t('Behind leader'), leader && leader.id !== r.id ? fmt(leader.sold - r.sold) : '—']]));
     return `
-      <div class="rc-lane ${smoke ? 'smoke' : ''} ${r.place === 1 ? 'lead' : ''} ${mine === r.id ? 'mine' : ''}" data-tip="${tip}">
+      <div class="rc-lane ${smoke ? 'smoke' : ''} ${r.place === 1 ? 'lead' : ''} ${mine === r.id ? 'mine' : ''}" style="--i:${li}${roadPeriod ? `;--rd:${roadPeriod.toFixed(3)}s` : ''}" data-tip="${tip}">
         <div class="rc-info">
           <span class="rc-place num">${r.place || '–'}</span>
           <span class="rc-dot" style="background:${raceColor(r.id)}"></span>
@@ -3195,11 +3198,11 @@ function viewToday(){
           <span class="rc-amt num">${smoke ? `<span class="muted">${esc(past ? t('No sales') : t('No sales yet'))}</span>` : `${fmtShort(r.sold)} <small>· ${r.count}</small>`}</span>
         </div>
         <div class="rc-road">
-          <div class="rc-asphalt"${roadPeriod ? ` style="--rd:${roadPeriod.toFixed(3)}s"` : ''}><i class="dash"></i><i class="streak"></i></div>${lines}
+          <div class="rc-asphalt"><i class="dash"></i><i class="streak"></i><i class="kerb top"></i><i class="kerb bot"></i></div>${lines}
           <div class="rc-car ${moving ? 'drive' : ''}" style="--p:${p.toFixed(4)};--from:${anim.toFixed(4)};--c:${car.color}">
             ${smoke ? '<span class="puff"></span><span class="puff"></span><span class="puff"></span><span class="puff"></span><span class="puff"></span>' : '<span class="trail"></span>'}
             ${r.place === 1 ? `<span class="rc-crown">${icon('crown')}</span>` : ''}
-            ${carHtml(car, spin)}
+            <div class="car-move">${carHtml(car, spin)}</div>
           </div>
         </div>
       </div>`;
@@ -3210,7 +3213,8 @@ function viewToday(){
   const race = rows.length ? `
     <section class="card today-race" aria-label="${esc(t('Today’s race'))}">
       ${cardHead('flag', esc(past ? t('Race of {d}', { d: dayLabel(day) }) : t('Today’s race')), `<span class="pill ${stretched ? 'ok' : ''}">${icon('flag')}${esc(t('Finish {n}', { n: fmtShort(finish) }))}</span>`)}
-      <div class="rc">${scale}${lanes}</div>
+      ${isAdmin() ? `<div class="seg-nav motion-pick" role="group" aria-label="Motion preview">${['a', 'b', 'c', 'd'].map(k => `<a href="javascript:void 0" class="${raceMotion() === k ? 'on' : ''}" onclick="ui.raceMotion='${k}';render()">${{ a: 'A · Suspension + wake', b: 'B · Kerbs', c: 'C · Overtaking', d: 'D · All together' }[k]}</a>`).join('')}</div>` : ''}
+      <div class="rc" data-motion="${raceMotion()}">${scale}${lanes}</div>
       <p class="hint">${esc(goalNote)} ${esc(past ? t('Cars start together; the more a team sold, the faster it drives. Smoke = no sales that day.') : t('Cars start together; the more a team sold, the faster it drives. Smoke = no sales yet today.'))}${isAdmin() ? ' ' + esc(t('Change the finish line in Settings → Teams.')) : ''}</p>
     </section>` : '';
 
