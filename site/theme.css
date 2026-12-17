@@ -486,3 +486,8 @@ table.ladder td b.up{ font-size: 15px; }
 .car-pick-card .hint{ margin: -4px 0 0; }
 .car-pick-name{ display: flex; align-items: center; gap: 8px; font-weight: 650; }
 .car-pick-img{ padding: 10px 16px 8px; border-radius: 8px; background: #23272e; }
+
+/* Today: admin day picker */
+.day-nav{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.day-nav input[type="date"]{ width: auto; }
+.day-nav .btn-ghost{ min-width: 36px; font-size: 18px; line-height: 1; }

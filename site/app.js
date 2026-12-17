@@ -3057,7 +3057,7 @@ const RACE_CARS = [
   { id: 'mclaren', name: 'McLaren 765LT', color: '#f7891e', ratio: 3.618, wheels: [[19.18, 70.91, 16.5], [77.25, 72.45, 15.54]] },
   { id: 'aston', name: 'Aston Martin Valkyrie', color: '#1f7a50', ratio: 4.078, wheels: [[20.87, 67.47, 16.27], [79.53, 68.85, 15.64]] }
 ];
-let raceSeen = {}, raceSeenRoute = null;
+let raceSeen = {}, raceSeenRoute = null, raceSeenDay = null;
 /* Team → car. Cars the admin gave to a team first; every other team gets the next
    car nobody is driving yet (in list order), so two teams never share by accident. */
 function carAssignments(){
@@ -3075,17 +3075,26 @@ function carAssignments(){
 function raceCar(id){ const cid = carAssignments()[id]; return RACE_CARS.find(c => c.id === cid) || RACE_CARS[0]; }
 function raceColor(id){ return raceCar(id).color; }
 /* What the admin typed, or 0 = automatic. */
-function raceGoalSet(){ return Number(cfgFor(currentMonthKey()).raceGoal) || 0; }
+function raceGoalSet(m){ return Number(cfgFor(m || currentMonthKey()).raceGoal) || 0; }
 /* Automatic finish line: the biggest team's daily share of its monthly plan. */
-function raceGoalAuto(){
-  const m = currentMonthKey();
+function raceGoalAuto(m){
+  m = m || currentMonthKey();
   const dim = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0).getDate();
   const daily = Math.max(0, ...raceTeams().map(x => teamPlanFor(m, x.id) / dim));
   if (!daily) return 20e6;
   const step = daily > 10e6 ? 5e6 : 1e6;
   return Math.ceil(daily / step) * step;
 }
-function raceGoal(){ return raceGoalSet() || raceGoalAuto(); }
+function raceGoal(m){ return raceGoalSet(m) || raceGoalAuto(m); }
+/* The day the Today page shows: today, or a past day the admin picked. */
+function raceDay(){ return isAdmin() && isDateStr(ui.raceDay || '') && ui.raceDay < todayStr() ? ui.raceDay : todayStr(); }
+function raceFirstDay(){ return data.entries.reduce((m, e) => (e.date < m ? e.date : m), todayStr()); }
+function setRaceDay(d){
+  const today = todayStr(), first = raceFirstDay();
+  ui.raceDay = isDateStr(d || '') && d < today ? (d < first ? first : d) : '';
+  render();
+}
+function shiftRaceDay(n){ setRaceDay(addDaysStr(raceDay(), n)); }
 function niceStep(max){
   const raw = max / 6, p = Math.pow(10, Math.floor(Math.log10(raw)));
   const m = raw / p;
@@ -3109,16 +3118,16 @@ function carHtml(car, spin){
   </div>`;
 }
 function viewToday(){
-  const day = todayStr();
-  if (raceSeenRoute !== route){ raceSeen = {}; raceSeenRoute = route; }
+  const day = raceDay(), past = day !== todayStr();
+  if (raceSeenRoute !== route || raceSeenDay !== day){ raceSeen = {}; raceSeenRoute = route; raceSeenDay = day; }
   const rows = todayTeamRows(day);
-  const goal = raceGoal();
+  const goal = raceGoal(day.slice(0, 7));
   const maxSold = Math.max(0, ...rows.map(r => r.sold));
   const finish = Math.max(goal, maxSold);
   const stretched = maxSold > goal;
   const step = niceStep(finish);
   const ticks = [];
-  for (let v = step; v < finish * 0.97; v += step) ticks.push(v);
+  for (let v = step; v <= finish - step * 0.6; v += step) ticks.push(v);   // no label crowding the finish
   const pos = (v) => Math.max(0, Math.min(1, v / finish));
   const mine = isSeller() && session ? teamOfName(session.name) : null;
   const totalSold = rows.reduce((a, r) => a + r.sold, 0), totalCount = rows.reduce((a, r) => a + r.count, 0);
@@ -3141,7 +3150,7 @@ function viewToday(){
     const wheelPx = (car.wheels[0][2] / 100) * 150;
     const spin = f > 0 ? Math.PI * wheelPx / (40 / roadPeriod) : 0;  // wheel turn time that matches the road
     const tip = esc(tipRows(r.name, [
-      [t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)],
+      [past ? t('Sold') : t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)],
       [t('Sellers who sold'), r.sellers + ' / ' + r.active],
       [t('To the finish line'), r.sold >= finish ? '—' : fmt(finish - r.sold)],
       [t('Behind leader'), leader && leader.id !== r.id ? fmt(leader.sold - r.sold) : '—']]));
@@ -3151,7 +3160,7 @@ function viewToday(){
           <span class="rc-place num">${r.place || '–'}</span>
           <span class="rc-dot" style="background:${raceColor(r.id)}"></span>
           <span class="rc-name">${esc(r.name)}${mine === r.id ? ` <span class="pill">${esc(t('Your team'))}</span>` : ''}</span>
-          <span class="rc-amt num">${smoke ? `<span class="muted">${esc(t('No sales yet'))}</span>` : `${fmtShort(r.sold)} <small>· ${r.count}</small>`}</span>
+          <span class="rc-amt num">${smoke ? `<span class="muted">${esc(past ? t('No sales') : t('No sales yet'))}</span>` : `${fmtShort(r.sold)} <small>· ${r.count}</small>`}</span>
         </div>
         <div class="rc-road">
           <div class="rc-asphalt"${roadPeriod ? ` style="--rd:${roadPeriod.toFixed(3)}s"` : ''}><i class="dash"></i><i class="streak"></i></div>${lines}
@@ -3165,12 +3174,12 @@ function viewToday(){
   }).join('');
   const goalNote = stretched
     ? t('{team} passed the {goal} target, so the finish line moved to its {n}.', { team: leader ? leader.name : '', goal: fmtShort(goal), n: fmtShort(finish) })
-    : t('Finish line: {n} in a day{auto}.', { n: fmtShort(goal), auto: raceGoalSet() || !isAdmin() ? '' : ' (' + t('automatic: biggest team plan ÷ days in month') + ')' });
+    : t('Finish line: {n} in a day{auto}.', { n: fmtShort(goal), auto: raceGoalSet(day.slice(0, 7)) || !isAdmin() ? '' : ' (' + t('automatic: biggest team plan ÷ days in month') + ')' });
   const race = rows.length ? `
     <section class="card today-race" aria-label="${esc(t('Today’s race'))}">
-      ${cardHead('flag', esc(t('Today’s race')), `<span class="pill ${stretched ? 'ok' : ''}">${icon('flag')}${esc(t('Finish {n}', { n: fmtShort(finish) }))}</span>`)}
+      ${cardHead('flag', esc(past ? t('Race of {d}', { d: dayLabel(day) }) : t('Today’s race')), `<span class="pill ${stretched ? 'ok' : ''}">${icon('flag')}${esc(t('Finish {n}', { n: fmtShort(finish) }))}</span>`)}
       <div class="rc">${scale}${lanes}</div>
-      <p class="hint">${esc(goalNote)} ${esc(t('Cars start together; the more a team sold, the faster it drives. Smoke = no sales yet today.'))}${isAdmin() ? ' ' + esc(t('Change the finish line in Settings → Teams.')) : ''}</p>
+      <p class="hint">${esc(goalNote)} ${esc(past ? t('Cars start together; the more a team sold, the faster it drives. Smoke = no sales that day.') : t('Cars start together; the more a team sold, the faster it drives. Smoke = no sales yet today.'))}${isAdmin() ? ' ' + esc(t('Change the finish line in Settings → Teams.')) : ''}</p>
     </section>` : '';
 
   // seller ranking for today
@@ -3186,7 +3195,7 @@ function viewToday(){
   const waiting = none.filter(s => !isSellerRestDate(s.name, day)).map(s => s.name);
   const me = session && session.name;
   const rankRows = sold.map((r, i) => `
-      <div class="td-row ${r.name === me ? 'is-me' : ''} ${i === 0 ? 'lead' : ''}" data-tip="${esc(tipRows(r.name, [[t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)], [t('Each sale'), r.list.map(fmtShort).join(' · ')]].concat(multiTeam() ? [[t('Team'), teamName(r.team)]] : [])))}">
+      <div class="td-row ${r.name === me ? 'is-me' : ''} ${i === 0 ? 'lead' : ''}" data-tip="${esc(tipRows(r.name, [[past ? t('Sold') : t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)], [t('Each sale'), r.list.map(fmtShort).join(' · ')]].concat(multiTeam() ? [[t('Team'), teamName(r.team)]] : [])))}">
         <span class="td-rank num">${i + 1}</span>
         <span class="td-name">${esc(r.name)}${multiTeam() ? `<small><span class="rc-dot" style="background:${raceColor(r.team)}"></span>${esc(teamName(r.team))}</small>` : ''}</span>
         <span class="td-bar"><i style="width:${(r.sold / top * 100).toFixed(1)}%;background:${raceColor(r.team)}"></i></span>
@@ -3196,14 +3205,21 @@ function viewToday(){
   const chips = multiTeam() ? `<div class="seg-nav">${[{ id: 'all', name: t('All teams') }].concat(raceTeams()).map(x => `<a href="javascript:void 0" class="${fteam === x.id ? 'on' : ''}" onclick="ui.todayTeam=${esc(jsArg(x.id))};render()">${esc(x.name)}</a>`).join('')}</div>` : '';
   const ranking = `
     <section class="card today-rank" aria-label="${esc(t('Sellers today'))}">
-      ${cardHead('trophy', esc(t('Sellers today')), chips)}
-      ${sold.length ? `<div class="td-head"><span>#</span><span>${esc(t('Seller'))}</span><span></span><span class="td-count">${esc(t('Sales'))}</span><span class="td-amt">${esc(t("So'm"))}</span></div><div class="td-list">${rankRows}</div>` : `<p class="empty">${esc(t('No sales yet today.'))}</p>`}
-      ${waiting.length ? `<p class="hint"><b>${esc(t('No sales yet ({n}):', { n: waiting.length }))}</b> ${esc(waiting.join(', '))}</p>` : ''}
-      ${resting.length ? `<p class="hint"><b>${esc(t('Resting today:'))}</b> ${esc(resting.join(', '))}</p>` : ''}
+      ${cardHead('trophy', esc(past ? t('Sellers that day') : t('Sellers today')), chips)}
+      ${sold.length ? `<div class="td-head"><span>#</span><span>${esc(t('Seller'))}</span><span></span><span class="td-count">${esc(t('Sales'))}</span><span class="td-amt">${esc(t("So'm"))}</span></div><div class="td-list">${rankRows}</div>` : `<p class="empty">${esc(past ? t('No sales that day.') : t('No sales yet today.'))}</p>`}
+      ${waiting.length ? `<p class="hint"><b>${esc(past ? t('No sales ({n}):', { n: waiting.length }) : t('No sales yet ({n}):', { n: waiting.length }))}</b> ${esc(waiting.join(', '))}</p>` : ''}
+      ${resting.length ? `<p class="hint"><b>${esc(past ? t('Rest day:') : t('Resting today:'))}</b> ${esc(resting.join(', '))}</p>` : ''}
     </section>`;
 
-  const sub = `${esc(dayLabel(day))} · ${esc(t('{n} sold', { n: fmtShort(totalSold) }))} · ${esc(cnt(totalCount, '{n} sale', '{n} sales'))}`;
-  return pageHead(esc(t('Live')), esc(t('Today')), sub, '') + race + ranking;
+  const sub = `${past ? '' : esc(dayLabel(day)) + ' · '}${esc(t('{n} sold', { n: fmtShort(totalSold) }))} · ${esc(cnt(totalCount, '{n} sale', '{n} sales'))}`;
+  const today = todayStr();
+  const dayNav = isAdmin() ? `<div class="day-nav">
+      <button type="button" class="btn btn-sm btn-ghost" onclick="shiftRaceDay(-1)" ${day <= raceFirstDay() ? 'disabled' : ''} aria-label="${esc(t('Previous day'))}">‹</button>
+      <input type="date" id="race-day" class="input-sm" data-fixed value="${day}" min="${raceFirstDay()}" max="${today}" onchange="setRaceDay(this.value)" aria-label="${esc(t('Day'))}">
+      <button type="button" class="btn btn-sm btn-ghost" onclick="shiftRaceDay(1)" ${past ? '' : 'disabled'} aria-label="${esc(t('Next day'))}">›</button>
+      ${past ? `<button type="button" class="btn btn-sm" onclick="setRaceDay('')">${esc(t('Today'))}</button>` : ''}
+    </div>` : '';
+  return pageHead(esc(past ? t('Past day') : t('Live')), esc(past ? dayLabel(day) : t('Today')), sub, dayNav) + race + ranking;
 }
 /* Give a car to a team. The team that drove it takes over the new team's old car
    (a swap). "No team": the team that drove it moves to a free car. */
