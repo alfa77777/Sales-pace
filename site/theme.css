@@ -500,9 +500,14 @@ table.ladder td b.up{ font-size: 15px; }
 .rc-lane:not(.smoke)[style*="--rd"] .car-move{ animation: rc-jockey 5.5s ease-in-out infinite; animation-delay: calc(var(--i) * -1.4s); }
 @keyframes rc-jockey{ 0%,100%{ translate: 0 0; } 35%{ translate: 14px 0; } 70%{ translate: -8px 0; } }
 .rc-lane:not(.smoke)[style*="--rd"] .wind{ left: -4%; height: 2px; width: 30%; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, rgba(255,255,255,.5)); animation: rc-wind calc(var(--rd) * 2.2) linear infinite; }
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.5)); animation: rc-wind var(--wd, 1s) linear infinite; }
 .car-img .wind:nth-of-type(1){ top: 22%; }
-.car-img .wind:nth-of-type(2){ top: 45%; animation-delay: calc(var(--rd) * -.8) !important; }
-.car-img .wind:nth-of-type(3){ top: 66%; animation-delay: calc(var(--rd) * -1.5) !important; }
+.car-img .wind:nth-of-type(2){ top: 45%; animation-delay: calc(var(--wd, 1s) * -.33) !important; }
+.car-img .wind:nth-of-type(3){ top: 66%; animation-delay: calc(var(--wd, 1s) * -.66) !important; }
 @keyframes rc-wind{ 0%{ transform: translateX(0) scaleX(.4); opacity: 0; } 20%{ opacity: .9; } 100%{ transform: translateX(-140%) scaleX(1); opacity: 0; } }
 @media (prefers-reduced-motion: reduce){ .rc .car-move, .rc .wind{ animation: none !important; } }
+
+/* high speed: wheels blur, wind lines get longer and brighter, road texture streaks */
+.rc-lane.fast .car-wheel{ filter: blur(.6px); }
+.rc-lane.fast .wind{ width: 46% !important; background: linear-gradient(90deg, transparent, rgba(255,255,255,.75)) !important; }
+.rc-lane.fast .rc-asphalt .streak{ filter: blur(1px); opacity: 1.4; }

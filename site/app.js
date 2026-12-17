@@ -3177,18 +3177,22 @@ function viewToday(){
     const moving = prev == null ? r.sold > 0 : prev !== r.sold;
     raceSeen[r.id] = r.sold;
     const smoke = r.sold <= 0;
-    // Speed: the leader drives at full speed, others in proportion to what they sold.
-    const car = raceCar(r.id), f = maxSold > 0 ? r.sold / maxSold : 0;
-    const roadPeriod = f > 0 ? Math.min(4, 0.24 / f) : 0;           // seconds per 40px of road
+    // Speed comes from what the team sold against the daily finish line, not only against
+    // the leader: half the target already drives fast, the target or more drives flat out.
+    const car = raceCar(r.id), ratio = goal > 0 ? r.sold / goal : 0;
+    const v = r.sold > 0 ? 70 + 530 * Math.pow(Math.min(1, ratio), 0.7) + 250 * Math.min(1, Math.max(0, ratio - 1)) : 0;  // px per second
+    const roadPeriod = v ? 40 / v : 0;                               // seconds per 40px of road
     const wheelPx = (car.wheels[0][2] / 100) * 150;
-    const spin = f > 0 ? Math.PI * wheelPx / (40 / roadPeriod) : 0;  // wheel turn time that matches the road
+    const spin = v ? Math.PI * wheelPx / v : 0;                      // wheel turn time that matches the road
+    const windDur = v ? Math.max(0.35, Math.min(2.5, 180 / v)) : 0;  // wind lines: shorter and faster at speed
+    const fast = v >= 380;
     const tip = esc(tipRows(r.name, [
       [past ? t('Sold') : t('Sold today'), fmt(r.sold) + " so'm"], [t('Sales'), String(r.count)],
       [t('Sellers who sold'), r.sellers + ' / ' + r.active],
       [t('To the finish line'), r.sold >= finish ? '—' : fmt(finish - r.sold)],
       [t('Behind leader'), leader && leader.id !== r.id ? fmt(leader.sold - r.sold) : '—']]));
     return `
-      <div class="rc-lane ${smoke ? 'smoke' : ''} ${r.place === 1 ? 'lead' : ''} ${mine === r.id ? 'mine' : ''}" style="--i:${li}${roadPeriod ? `;--rd:${roadPeriod.toFixed(3)}s` : ''}" data-tip="${tip}">
+      <div class="rc-lane ${smoke ? 'smoke' : ''} ${fast ? 'fast' : ''} ${r.place === 1 ? 'lead' : ''} ${mine === r.id ? 'mine' : ''}" style="--i:${li}${roadPeriod ? `;--rd:${roadPeriod.toFixed(3)}s;--wd:${windDur.toFixed(2)}s` : ''}" data-tip="${tip}">
         <div class="rc-info">
           <span class="rc-place num">${r.place || '–'}</span>
           <span class="rc-dot" style="background:${raceColor(r.id)}"></span>
